@@ -1,0 +1,277 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Версия (semver, напр. 1.2.3)'
+        required: true
+
+jobs:
+  build-and-release:
+    runs-on: windows-2022
+    env:
+      AUTHENTICODE_SIGNING_ENABLED: ${{ secrets.AUTHENTICODE_SIGNING_ENABLED }}
+      SIGNPATH_ENABLED: ${{ secrets.SIGNPATH_ENABLED }}
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: ver
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF -match '^refs/tags/v?(.+)$') {
+            $v = $Matches[1]
+          } elseif ('${{ inputs.version }}') {
+            $v = '${{ inputs.version }}'.TrimStart('vV')
+          } else {
+            throw 'Version was not provided'
+          }
+          if ($v -notmatch '^\d+\.\d+\.\d+$') { throw "Invalid semver: $v" }
+          "version=$v" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          Write-Host "Version: $v"
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Setup MSVC dev environment (для cl.exe)
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Setup Python (для подписи манифеста)
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install cryptography
+        shell: pwsh
+        run: python -m pip install --upgrade pip cryptography
+
+      - name: Patch version into csproj
+        shell: pwsh
+        run: |
+          $v = '${{ steps.ver.outputs.version }}'
+          $parts = $v.Split('.')
+          $asm = if ($parts.Count -ge 3) { "$($parts[0]).$($parts[1]).$($parts[2]).0" } else { "$v.0" }
+          $csproj = 'GeneralApp.Wpf/GeneralApp.Wpf.csproj'
+          (Get-Content $csproj) -replace '<Version>.*</Version>', "<Version>$v</Version>" `
+                                -replace '<AssemblyVersion>.*</AssemblyVersion>', "<AssemblyVersion>$asm</AssemblyVersion>" `
+                                -replace '<FileVersion>.*</FileVersion>', "<FileVersion>$asm</FileVersion>" `
+                                -replace '<InformationalVersion>.*</InformationalVersion>', "<InformationalVersion>$v</InformationalVersion>" |
+            Set-Content $csproj
+          Write-Host "Patched csproj to version $v"
+          $cargoToml = 'utool-rs/Cargo.toml'
+          $cargoRaw = Get-Content $cargoToml -Raw
+          $cargoPatched = [regex]::new('(?m)^version\s*=\s*"[^"]+"').Replace($cargoRaw, "version = `"$v`"", 1)
+          Set-Content -Path $cargoToml -Value $cargoPatched -NoNewline
+          Write-Host "Patched Cargo.toml to version $v"
+
+      - name: Restore
+        shell: pwsh
+        run: |
+          dotnet restore GeneralApp.Updater/GeneralApp.Updater.csproj
+
+      - name: Run smoke tests
+        shell: pwsh
+        run: python smoke_test.py
+
+      - name: Test daily report rules and journal
+        shell: pwsh
+        run: python -m unittest discover -s server -p "test_*.py"
+
+      - name: Build updater (single-file)
+        shell: pwsh
+        run: |
+          dotnet publish GeneralApp.Updater/GeneralApp.Updater.csproj `
+            -c Release `
+            -r win-x64 `
+            -o build/updater `
+            -p:PublishSingleFile=true `
+            -p:EnableCompressionInSingleFile=true `
+            --self-contained true
+          if (-not (Test-Path build/updater/updater.exe)) {
+            throw "updater.exe не собран"
+          }
+
+      - name: Build native bridge
+        shell: pwsh
+        run: ./build_native.cmd
+
+      - name: Verify native architectures
+        shell: pwsh
+        run: |
+          $expected = @{
+            'bridge_injector.dll' = 0x8664
+            'bridge_injector_x86.dll' = 0x014c
+            'injector_helper_x86.exe' = 0x014c
+          }
+          foreach ($name in $expected.Keys) {
+            $path = "GeneralApp.Injector.Native/bin/Release/$name"
+            $bytes = [IO.File]::ReadAllBytes($path)
+            if ($bytes.Length -lt 64 -or [BitConverter]::ToUInt16($bytes, 0) -ne 0x5a4d) {
+              throw "Invalid executable: $path"
+            }
+            $offset = [BitConverter]::ToInt32($bytes, 60)
+            if ($offset -lt 64 -or $offset -gt ($bytes.Length - 6) -or
+                [BitConverter]::ToUInt32($bytes, $offset) -ne 0x4550 -or
+                [BitConverter]::ToUInt16($bytes, $offset + 4) -ne $expected[$name]) {
+              throw "Invalid PE header or wrong architecture: $path"
+            }
+          }
+
+      - name: Sign embedded executables
+        if: env.AUTHENTICODE_SIGNING_ENABLED == 'true'
+        shell: pwsh
+        env:
+          AUTHENTICODE_PFX_BASE64: ${{ secrets.AUTHENTICODE_PFX_BASE64 }}
+          AUTHENTICODE_PFX_PASSWORD: ${{ secrets.AUTHENTICODE_PFX_PASSWORD }}
+        run: |
+          ./scripts/sign-authenticode.ps1 -Files @(
+            'build/updater/updater.exe',
+            'GeneralApp.Injector.Native/bin/Release/bridge_injector.dll',
+            'GeneralApp.Injector.Native/bin/Release/bridge_injector_x86.dll',
+            'GeneralApp.Injector.Native/bin/Release/injector_helper_x86.exe'
+          )
+
+      - name: Stage signed embedded executables
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path GeneralApp.Wpf/Assets/Updater | Out-Null
+          New-Item -ItemType Directory -Force -Path GeneralApp.Wpf/Assets/Native | Out-Null
+          Copy-Item build/updater/updater.exe GeneralApp.Wpf/Assets/Updater/updater.exe -Force
+          Copy-Item GeneralApp.Injector.Native/bin/Release/bridge_injector.dll GeneralApp.Wpf/Assets/Native/bridge_injector.dll -Force
+          Copy-Item GeneralApp.Injector.Native/bin/Release/bridge_injector_x86.dll GeneralApp.Wpf/Assets/Native/bridge_injector_x86.dll -Force
+          Copy-Item GeneralApp.Injector.Native/bin/Release/injector_helper_x86.exe GeneralApp.Wpf/Assets/Native/injector_helper_x86.exe -Force
+
+      - name: Stage official WebView2 offline installer
+        shell: pwsh
+        run: |
+          $runtimeDir = 'build/webview2'
+          $installer = Join-Path $runtimeDir 'MicrosoftEdgeWebView2RuntimeInstallerX64.exe'
+          New-Item -ItemType Directory -Force -Path $runtimeDir | Out-Null
+          Invoke-WebRequest `
+            -Uri 'https://go.microsoft.com/fwlink/?linkid=2124701' `
+            -OutFile $installer `
+            -UseBasicParsing
+          if ((Get-Item $installer).Length -lt 50MB) {
+            throw 'Downloaded WebView2 standalone installer is unexpectedly small.'
+          }
+          $signature = Get-AuthenticodeSignature -LiteralPath $installer
+          if ($signature.Status -ne 'Valid' -or
+              $signature.SignerCertificate.Subject -notmatch 'Microsoft Corporation') {
+            throw "WebView2 installer signature is invalid: $($signature.Status), $($signature.SignerCertificate.Subject)"
+          }
+          Write-Host "Verified Microsoft WebView2 installer: $((Get-Item $installer).Length) bytes"
+
+      - name: Run Rust unit tests
+        shell: pwsh
+        run: cargo test --manifest-path utool-rs/Cargo.toml
+
+      - name: Build Rust standalone executable
+        shell: pwsh
+        env:
+          UTOOL_GOOGLE_CLIENT_ID: ${{ secrets.UTOOL_GOOGLE_CLIENT_ID }}
+          UTOOL_GOOGLE_CLIENT_SECRET: ${{ secrets.UTOOL_GOOGLE_CLIENT_SECRET }}
+          UTOOL_SPREADSHEET_ID: ${{ secrets.UTOOL_SPREADSHEET_ID }}
+        run: |
+          if (-not $env:UTOOL_GOOGLE_CLIENT_ID -or -not $env:UTOOL_GOOGLE_CLIENT_SECRET -or -not $env:UTOOL_SPREADSHEET_ID) {
+            throw "One or more Google OAuth secrets are missing (UTOOL_GOOGLE_CLIENT_ID, UTOOL_GOOGLE_CLIENT_SECRET, UTOOL_SPREADSHEET_ID)"
+          }
+          cargo build --release --manifest-path utool-rs/Cargo.toml
+          if ($LASTEXITCODE -ne 0) {
+            throw "cargo build failed with exit code $LASTEXITCODE"
+          }
+          Remove-Item build/standalone -Recurse -Force -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force -Path build/standalone | Out-Null
+          Copy-Item utool-rs/target/release/UTool.exe build/standalone/UTool.exe -Force
+          $files = Get-ChildItem build/standalone -File
+          if ($files.Count -ne 1 -or $files[0].Name -ne 'UTool.exe') {
+            throw "Standalone output must contain only UTool.exe: $($files.Name -join ', ')"
+          }
+          $selfTest = Start-Process -FilePath (Resolve-Path build/standalone/UTool.exe) `
+            -ArgumentList '--self-test' -WindowStyle Hidden -Wait -PassThru
+          if ($selfTest.ExitCode -ne 0) {
+            throw "UTool self-test failed with exit code $($selfTest.ExitCode)"
+          }
+
+      - name: Sign standalone executable (Authenticode PFX)
+        if: env.AUTHENTICODE_SIGNING_ENABLED == 'true'
+        shell: pwsh
+        env:
+          AUTHENTICODE_PFX_BASE64: ${{ secrets.AUTHENTICODE_PFX_BASE64 }}
+          AUTHENTICODE_PFX_PASSWORD: ${{ secrets.AUTHENTICODE_PFX_PASSWORD }}
+        run: ./scripts/sign-authenticode.ps1 -Files 'build/standalone/UTool.exe'
+
+      - name: Upload unsigned artifact for SignPath
+        id: upload-unsigned
+        if: env.SIGNPATH_ENABLED == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: utool-unsigned
+          path: build/standalone/UTool.exe
+          if-no-files-found: error
+
+      - name: Sign standalone executable (SignPath Foundation)
+        if: env.SIGNPATH_ENABLED == 'true'
+        uses: signpath/github-action-submit-signing-request@v2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORG_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          github-artifact-id: ${{ steps.upload-unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: build/standalone
+
+      - name: Stage standalone executable
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path release -Force | Out-Null
+          Copy-Item build/standalone/UTool.exe "release/UTool.exe" -Force
+          Copy-Item build/webview2/MicrosoftEdgeWebView2RuntimeInstallerX64.exe `
+            "release/MicrosoftEdgeWebView2RuntimeInstallerX64.exe" -Force
+
+      - name: Package release
+        shell: pwsh
+        run: |
+          $v = '${{ steps.ver.outputs.version }}'
+          ./scripts/package-release.ps1 -Version $v -OutDir release `
+            -RepoOwner 'zarell1' `
+            -RepoName 'UTool-Releases'
+
+      - name: Sign manifest
+        shell: pwsh
+        env:
+          SIGNING_PRIVATE_KEY: ${{ secrets.SIGNING_PRIVATE_KEY }}
+        run: |
+          if (-not $env:SIGNING_PRIVATE_KEY) {
+            throw "SIGNING_PRIVATE_KEY secret не задан"
+          }
+          python scripts/sign-manifest.py --manifest release/manifest.json
+
+      - name: Upload release assets
+        uses: softprops/action-gh-release@v2
+        with:
+          repository: zarell1/UTool-Releases
+          token: ${{ secrets.RELEASE_REPO_TOKEN }}
+          files: |
+            release/UTool-*.zip
+            release/UTool.exe
+            release/MicrosoftEdgeWebView2RuntimeInstallerX64.exe
+            release/manifest.json
+          generate_release_notes: true
+          tag_name: v${{ steps.ver.outputs.version }}

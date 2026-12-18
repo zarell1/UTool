@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Политика конфиденциальности UTool</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #080809;
+      --surface: #111113;
+      --border: #242429;
+      --text: #ececef;
+      --muted: #9898a2;
+      --accent: #f4f4f6;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--text);
+      font: 15px/1.65 "Segoe UI", system-ui, -apple-system, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    .wrap {
+      width: min(760px, calc(100% - 32px));
+      margin: 0 auto;
+      padding: 48px 0 64px;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding-bottom: 24px;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand {
+      font-size: 19px;
+      font-weight: 700;
+      color: var(--accent);
+      text-decoration: none;
+    }
+    nav {
+      display: flex;
+      gap: 18px;
+      font-size: 14px;
+    }
+    nav a {
+      color: var(--muted);
+      text-decoration: none;
+    }
+    nav a:hover { color: var(--accent); }
+    main { padding-top: 32px; }
+    h1 {
+      margin: 0 0 8px;
+      font-size: clamp(24px, 3.6vw, 32px);
+      line-height: 1.2;
+      letter-spacing: -0.02em;
+    }
+    .updated {
+      margin: 0 0 28px;
+      color: var(--muted);
+      font-size: 13.5px;
+    }
+    section {
+      padding: 20px;
+      margin-bottom: 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+    }
+    h2 {
+      margin: 0 0 10px;
+      font-size: 16px;
+      color: var(--accent);
+    }
+    p, li {
+      margin: 0 0 8px;
+      color: #cfcfd6;
+      font-size: 14px;
+    }
+    p:last-child, ul:last-child li:last-child { margin-bottom: 0; }
+    ul {
+      margin: 6px 0 0;
+      padding-left: 20px;
+    }
+    a { color: var(--accent); }
+    footer {
+      margin-top: 32px;
+      padding-top: 18px;
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <a class="brand" href="./index.html">UTool</a>
+      <nav aria-label="Навигация">
+        <a href="./index.html">Главная</a>
+        <a href="./terms.html">Условия</a>
+        <a href="https://github.com/zarell1/UTool">GitHub</a>
+      </nav>
+    </header>
+    <main>
+      <h1>Политика конфиденциальности UTool</h1>
+      <p class="updated">Последнее обновление: 19 декабря 2026 года</p>
+
+      <section>
+        <h2>1. Какие данные использует программа</h2>
+        <p>UTool запрашивает разрешение Google OAuth <code>https://www.googleapis.com/auth/spreadsheets</code> исключительно для чтения и обновления рейтинговых таблиц по прямому действию пользователя.</p>
+        <ul>
+          <li>чтение списка администраторов и настроек листов таблицы;</li>
+          <li>запись часов, баллов, варнов и предупреждений по команде пользователя;</li>
+          <li>чтение и запись прежних значений для функции отмены действий.</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>2. Где хранятся данные</h2>
+        <p>UTool не использует собственный промежуточный сервер. Все запросы к Google Sheets выполняются напрямую с компьютера пользователя в официальный API Google.</p>
+        <p>Токены доступа и обновления хранятся локально в файле <code>%LocalAppData%\UTool\google-session.bin</code> и шифруются средствами Windows DPAPI для текущей учетной записи Windows. История откатов и логи также остаются только на устройстве пользователя.</p>
+      </section>
+
+      <section>
+        <h2>3. Передача третьим лицам и телеметрия</h2>
+        <p>Программа не собирает аналитику, не передает данные Google на сторонние серверы, не использует их для рекламы и не продает третьим лицам. Использование данных, полученных через Google API, соответствует политике Google API Services User Data Policy.</p>
+      </section>
+
+      <section>
+        <h2>4. Как отозвать доступ и удалить данные</h2>
+        <ul>
+          <li>Нажмите кнопку «Выйти» в разделе автоматизации UTool, чтобы удалить локальную сессию <code>google-session.bin</code>.</li>
+          <li>Отозвать разрешение на уровне аккаунта Google можно в разделе <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>.</li>
+          <li>Для полного удаления локальных файлов удалите папку <code>%LocalAppData%\UTool</code>.</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>5. Контакты</h2>
+        <p>По вопросам конфиденциальности и безопасности обращайтесь через репозиторий <a href="https://github.com/zarell1/UTool/security/advisories">github.com/zarell1/UTool</a>.</p>
+      </section>
+    </main>
+    <footer>
+      <span>UTool, открытый исходный код (MIT)</span>
+    </footer>
+  </div>
+</body>
+</html>

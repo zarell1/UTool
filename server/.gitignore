@@ -1,0 +1,8 @@
+__pycache__/
+*.sqlite3
+*.sqlite3-*
+*.db
+*.bindings
+*.bindings-*
+.env
+*.env

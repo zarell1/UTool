@@ -1,0 +1,79 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows10.0.17763.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>UTool</AssemblyName>
+    <Product>UTool</Product>
+    <ApplicationIcon>Assets\utool.ico</ApplicationIcon>
+    <RootNamespace>GeneralApp.Wpf</RootNamespace>
+    <Version>1.0.40</Version>
+    <AssemblyVersion>1.0.40.0</AssemblyVersion>
+    <FileVersion>1.0.40.0</FileVersion>
+    <InformationalVersion>1.0.40</InformationalVersion>
+    <PlatformTarget>x64</PlatformTarget>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <PublishSingleFile>true</PublishSingleFile>
+    <SelfContained>true</SelfContained>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+    <AllowedReferenceRelatedFileExtensions>.pdb</AllowedReferenceRelatedFileExtensions>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
+    <PackageReference Include="BouncyCastle.Cryptography" Version="2.5.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\utool.ico" />
+    <EmbeddedResource Include="Assets\Updater\updater.exe" Condition="Exists('Assets\Updater\updater.exe')">
+      <LogicalName>GeneralApp.Wpf.Assets.Updater.updater.exe</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Assets\app.html">
+      <LogicalName>GeneralApp.Wpf.Assets.app.html</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Assets\utool_console_bridge.lua">
+      <LogicalName>GeneralApp.Wpf.Assets.utool_console_bridge.lua</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Assets\utool_console_bridge_menu.lua">
+      <LogicalName>GeneralApp.Wpf.Assets.utool_console_bridge_menu.lua</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Assets\Native\bridge_injector.dll">
+      <LogicalName>GeneralApp.Wpf.Assets.bridge_injector.dll</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Assets\Native\bridge_injector_x86.dll">
+      <LogicalName>GeneralApp.Wpf.Assets.bridge_injector_x86.dll</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Assets\Native\injector_helper_x86.exe">
+      <LogicalName>GeneralApp.Wpf.Assets.injector_helper_x86.exe</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+
+  <Target Name="BuildNativeInjector" BeforeTargets="BeforeBuild" Condition="'$(SkipNativeBuild)' != 'true'">
+    <PropertyGroup>
+      <NativeSrcDir>$(MSBuildThisFileDirectory)..\GeneralApp.Injector.Native</NativeSrcDir>
+      <NativeOutDir>$(NativeSrcDir)\bin\Release</NativeOutDir>
+      <NativeDll>$(NativeOutDir)\bridge_injector.dll</NativeDll>
+      <TargetNativeDir>$(MSBuildThisFileDirectory)Assets\Native</TargetNativeDir>
+      <TargetNativeDll>$(TargetNativeDir)\bridge_injector.dll</TargetNativeDll>
+      <NativeDllX86>$(NativeOutDir)\bridge_injector_x86.dll</NativeDllX86>
+      <NativeHelperX86>$(NativeOutDir)\injector_helper_x86.exe</NativeHelperX86>
+      <TargetNativeDllX86>$(TargetNativeDir)\bridge_injector_x86.dll</TargetNativeDllX86>
+      <TargetNativeHelperX86>$(TargetNativeDir)\injector_helper_x86.exe</TargetNativeHelperX86>
+    </PropertyGroup>
+    <Message Text="[UTool.Native] Building native bridge_injector.dll" Importance="high" />
+    <Exec Command="build_native.cmd" WorkingDirectory="$(MSBuildThisFileDirectory)..\" ContinueOnError="false" />
+    <MakeDir Directories="$(TargetNativeDir)" Condition="!Exists('$(TargetNativeDir)')" />
+    <Copy SourceFiles="$(NativeDll)" DestinationFiles="$(TargetNativeDll)" SkipUnchangedFiles="false" />
+    <Copy SourceFiles="$(NativeDllX86)" DestinationFiles="$(TargetNativeDllX86)" SkipUnchangedFiles="false" />
+    <Copy SourceFiles="$(NativeHelperX86)" DestinationFiles="$(TargetNativeHelperX86)" SkipUnchangedFiles="false" />
+    <Message Text="[UTool.Native] Native bridge copied to $(TargetNativeDll)" Importance="high" />
+  </Target>
+
+</Project>

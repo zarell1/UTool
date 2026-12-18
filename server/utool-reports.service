@@ -1,0 +1,25 @@
+[Unit]
+Description=UTool daily reports and Discord name lookup
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=utool
+Group=utool
+WorkingDirectory=/opt/utool-reports
+EnvironmentFile=/etc/utool-reports.env
+Environment=UTOOL_DB=/var/lib/utool-reports/reports.sqlite3
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/usr/bin/python3 /opt/utool-reports/app.py
+Restart=on-failure
+RestartSec=5
+StateDirectory=utool-reports
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+MemoryMax=160M
+TasksMax=32
+
+[Install]
+WantedBy=multi-user.target

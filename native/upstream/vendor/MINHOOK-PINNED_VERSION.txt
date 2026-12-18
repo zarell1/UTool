@@ -1,0 +1,6 @@
+MinHook v1.3.4
+Upstream: https://github.com/TsudaKageyu/minhook
+Commit: c3fcafdc10146beb5919319d0683e44e3c30d537
+License: BSD 2-Clause (see LICENSE.txt)
+This vendored source is used by the native console hook candidate.
+

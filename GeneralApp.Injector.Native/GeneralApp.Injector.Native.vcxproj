@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" ToolsVersion="Current" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+
+  <PropertyGroup>
+    <Configuration Condition=" '$(Configuration)' == '' ">Release</Configuration>
+    <Platform Condition=" '$(Platform)' == '' ">x64</Platform>
+    <ProjectGuid>{B2C1A3D1-9F4E-4D5C-9C8B-1A2B3C4D5E6F}</ProjectGuid>
+    <RootNamespace>GeneralAppInjector</RootNamespace>
+    <AssemblyName>bridge_injector</AssemblyName>
+    <TargetName>bridge_injector</TargetName>
+    <IncludePath>$(MSBuildThisFileDirectory)..\..\native\upstream\src;$(MSBuildThisFileDirectory)..\..\native\upstream\vendor\minhook\include;$(MSBuildThisFileDirectory)..\..\native\upstream\vendor\minhook\src;$(MSBuildThisFileDirectory)..\..\native\upstream\vendor\minhook\src\hde;$(IncludePath)</IncludePath>
+    <OutDir>$(MSBuildThisFileDirectory)bin\$(Configuration)\</OutDir>
+    <IntDir>$(MSBuildThisFileDirectory)obj\$(Configuration)\</IntDir>
+    <Keyword>Win32Proj</Keyword>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+    <VCTargetsPath Condition=" '$(VCTargetsPath)' == '' ">C:\Program Files\Microsoft Visual Studio\18\Community\MSBuild\Microsoft\VC\v180\</VCTargetsPath>
+    <MSBuildExtensionsPath Condition=" '$(MSBuildExtensionsPath)' == '' ">C:\Program Files\Microsoft Visual Studio\18\Community\MSBuild\</MSBuildExtensionsPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+
+  <Import Project="$(VCTargetsPath)Microsoft.Cpp.Default.props" />
+  <ImportGroup Label="ExtensionSettings">
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition=" '$(Configuration)|$(Platform)' == 'Release|x64' ">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props"
+            Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')"
+            Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition=" '$(Configuration)|$(Platform)' == 'Debug|x64' ">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props"
+            Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')"
+            Label="LocalAppDataPlatform" />
+  </ImportGroup>
+
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|x64' ">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <WholeProgramOptimization>true</WholeProgramOptimization>
+    <CharacterSet>Unicode</CharacterSet>
+    <PlatformToolset>v145</PlatformToolset>
+    <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+    <DebugInformationFormat>None</DebugInformationFormat>
+    <LinkIncremental>false</LinkIncremental>
+  </PropertyGroup>
+
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|x64' ">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+    <UseDebugLibraries>true</UseDebugLibraries>
+    <CharacterSet>Unicode</CharacterSet>
+    <PlatformToolset>v145</PlatformToolset>
+    <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
+  </PropertyGroup>
+
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <WarningLevel>Level3</WarningLevel>
+      <SDLCheck>true</SDLCheck>
+      <PreprocessorDefinitions>WIN32;_WINDOWS;_USRDLL;BRIDGE_INJECTOR_EXPORTS;NDEBUG;WIN32_LEAN_AND_MEAN;PSAPI_VERSION=1;_WIN32_WINNT=0x0601;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <Optimization>MaxSpeed</Optimization>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <ExceptionHandling>false</ExceptionHandling>
+      <BufferSecurityCheck>false</BufferSecurityCheck>
+    </ClCompile>
+    <ClCompile Condition=" '$(Configuration)' == 'Debug' ">
+      <PreprocessorDefinitions>WIN32;_WINDOWS;_USRDLL;BRIDGE_INJECTOR_EXPORTS;WIN32_LEAN_AND_MEAN;PSAPI_VERSION=1;_WIN32_WINNT=0x0601;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <Optimization>Disabled</Optimization>
+    </ClCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <GenerateDebugInformation>false</GenerateDebugInformation>
+      <EnableUAC>false</EnableUAC>
+      <AdditionalOptions>/MERGE:.rdata=.text /SECTION:.text,RE /OPT:REF /OPT:ICF</AdditionalOptions>
+      <AdditionalDependencies>psapi.lib;advapi32.lib;user32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+
+  <ItemGroup>
+    <ClCompile Include="..\..\native\upstream\src\dllmain.cpp" />
+    <ClCompile Include="..\..\native\upstream\src\bridge_runtime.cpp" />
+    <ClCompile Include="..\..\native\upstream\src\con_hook.cpp" />
+    <ClCompile Include="..\..\native\upstream\src\module_enum.cpp" />
+    <ClCompile Include="lua_runner.cpp" />
+    <ClCompile Include="heartbeat.cpp" />
+    <ClCompile Include="..\..\native\upstream\vendor\minhook\src\buffer.c" />
+    <ClCompile Include="..\..\native\upstream\vendor\minhook\src\hook.c" />
+    <ClCompile Include="..\..\native\upstream\vendor\minhook\src\trampoline.c" />
+    <ClCompile Include="..\..\native\upstream\vendor\minhook\src\hde\hde64.c" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ClInclude Include="..\..\native\upstream\src\bridge_runtime.h" />
+    <ClInclude Include="..\..\native\upstream\src\con_hook.h" />
+    <ClInclude Include="..\..\native\upstream\src\module_enum.h" />
+    <ClInclude Include="lua_runner.h" />
+    <ClInclude Include="heartbeat.h" />
+  </ItemGroup>
+
+  <Import Project="$(VCTargetsPath)Microsoft.Cpp.targets" />
+  <ImportGroup Label="ExtensionTargets">
+  </ImportGroup>
+</Project>
