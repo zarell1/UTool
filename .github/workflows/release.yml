@@ -90,7 +90,7 @@ jobs:
           if ($arr.Count -eq 0) {
             [IO.File]::WriteAllText($tagsFile, '[]', (New-Object Text.UTF8Encoding $false))
           } else {
-            $arr | ConvertTo-Json | Out-File -FilePath $tagsFile -Encoding utf8
+            [IO.File]::WriteAllText($tagsFile, (ConvertTo-Json -InputObject $arr -Compress), (New-Object Text.UTF8Encoding $false))
           }
           $tagRef = ''
           if ($env:GITHUB_REF -match '^refs/tags/(.+)$') { $tagRef = $Matches[1] }
