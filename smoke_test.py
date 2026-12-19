@@ -149,7 +149,7 @@ def test_release_pipeline() -> None:
     assert "AUTHENTICODE_PFX_BASE64" in workflow
     assert "obfuscate-client.ps1" not in workflow
     assert "release/UTool.exe" in workflow
-    assert 'UTool-$Version-offline.zip' in read("scripts/package-release.ps1")
+    assert 'UTool-$tag-offline.zip' in read("scripts/package-release.ps1")
     assert "MicrosoftEdgeWebView2RuntimeInstallerX64.exe" in workflow
     assert "IncludeAllContentForSelfExtract=true" not in workflow
     assert "--target-exe" in updater

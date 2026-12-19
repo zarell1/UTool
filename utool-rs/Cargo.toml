@@ -1,6 +1,6 @@
 [package]
 name = "utool-rs"
-version = "1.0.40"
+version = "1.0.0"
 edition = "2021"
 
 [[bin]]

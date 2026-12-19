@@ -90,7 +90,7 @@ pub struct UpdateStatus {
 impl Default for UpdateStatus {
     fn default() -> Self {
         Self {
-            current_version: AppUpdater::current_version().to_string(),
+            current_version: AppUpdater::current_display_version(),
             latest_version: None,
             available: false,
             required: false,
@@ -110,6 +110,10 @@ impl Default for UpdateStatus {
 #[derive(Deserialize)]
 struct ManifestPayload {
     version: String,
+    #[serde(default)]
+    hotfix: u64,
+    #[serde(default)]
+    display_version: Option<String>,
     published_at: Option<String>,
     minimum_required_version: Option<String>,
     package: Option<ManifestPackage>,
@@ -164,6 +168,22 @@ impl AppUpdater {
         env!("CARGO_PKG_VERSION")
     }
 
+    pub fn current_hotfix() -> u64 {
+        option_env!("UTOOL_HOTFIX_REV")
+            .and_then(|s| s.trim().parse::<u64>().ok())
+            .unwrap_or(0)
+    }
+
+    pub fn current_display_version() -> String {
+        if let Some(disp) = option_env!("UTOOL_DISPLAY_VERSION")
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            return disp.to_string();
+        }
+        format_display_version(Self::current_version(), Self::current_hotfix())
+    }
+
     pub fn get_status(&self) -> UpdateStatus {
         self.status.lock().unwrap().clone()
     }
@@ -181,7 +201,7 @@ impl AppUpdater {
     pub async fn check_for_update(&self) -> UpdateStatus {
         let Some(base_url) = Self::manifest_url() else {
             let mut st = self.status.lock().unwrap();
-            st.current_version = Self::current_version().to_string();
+            st.current_version = Self::current_display_version();
             st.available = false;
             st.required = false;
             st.last_error = None;
@@ -217,14 +237,23 @@ impl AppUpdater {
         match res {
             Ok(manifest) => {
                 let pkg = manifest.package.unwrap();
-                let current = Self::current_version().to_string();
-                let available = compare_versions(&current, &manifest.version) < 0;
+                let current_semver = Self::current_version();
+                let current_hf = Self::current_hotfix();
+                let current_display = Self::current_display_version();
+                let latest_display = manifest
+                    .display_version
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(ToString::to_string)
+                    .unwrap_or_else(|| format_display_version(&manifest.version, manifest.hotfix));
+                let available = compare_release(current_semver, current_hf, &manifest.version, manifest.hotfix) < 0;
                 let required = compare_versions(
-                    &current,
+                    current_semver,
                     manifest.minimum_required_version.as_deref().unwrap_or("0.0.0"),
                 ) < 0;
-                st.current_version = current.clone();
-                st.latest_version = Some(manifest.version.clone());
+                st.current_version = current_display.clone();
+                st.latest_version = Some(latest_display.clone());
                 st.available = available;
                 st.required = required;
                 st.package_size = pkg.size;
@@ -236,7 +265,7 @@ impl AppUpdater {
                 st.state = if available { "available" } else { "upToDate" }.to_string();
                 paths::append_log_line(
                     &self.paths.update_log(),
-                    &format!("Check: current={current}, latest={}, available={available}", manifest.version),
+                    &format!("Check: current={current_display}, latest={latest_display}, available={available}"),
                 );
             }
             Err(err) => {
@@ -483,6 +512,28 @@ fn compare_versions(a: &str, b: &str) -> i32 {
     let pa = parse_semver(a);
     let pb = parse_semver(b);
     pa.cmp(&pb) as i32
+}
+
+fn compare_release(a_ver: &str, a_hf: u64, b_ver: &str, b_hf: u64) -> i32 {
+    let (am, an, ap) = parse_semver(a_ver);
+    let (bm, bn, bp) = parse_semver(b_ver);
+    (am, an, ap, a_hf).cmp(&(bm, bn, bp, b_hf)) as i32
+}
+
+pub fn format_display_version(semver: &str, hotfix: u64) -> String {
+    let (major, minor, patch) = parse_semver(semver);
+    let base = if patch > 0 {
+        format!("v{major}.{minor}.{patch}")
+    } else if minor > 0 {
+        format!("v{major}.{minor}")
+    } else {
+        format!("v{major}")
+    };
+    if hotfix > 0 {
+        format!("{base} (fix {hotfix})")
+    } else {
+        base
+    }
 }
 
 fn safe_version_dir(v: &str) -> String {
@@ -1235,5 +1286,19 @@ mod config_sync_tests {
         let dst_len = doc.pointer("/sheets/Рейтинг/targets").and_then(|v| v.as_array()).unwrap().len();
         assert_eq!(src_len, 83);
         assert_eq!(dst_len, 83);
+    }
+
+    #[test]
+    fn compact_display_version_and_hotfix_ordering() {
+        assert_eq!(format_display_version("1.0.0", 0), "v1");
+        assert_eq!(format_display_version("1.0.0", 1), "v1 (fix 1)");
+        assert_eq!(format_display_version("1.1.0", 0), "v1.1");
+        assert_eq!(format_display_version("1.1.0", 2), "v1.1 (fix 2)");
+        assert_eq!(format_display_version("2.0.0", 0), "v2");
+
+        assert!(compare_release("1.0.0", 0, "1.0.0", 1) < 0);
+        assert!(compare_release("1.0.0", 1, "1.0.0", 2) < 0);
+        assert!(compare_release("1.0.0", 2, "1.1.0", 0) < 0);
+        assert_eq!(compare_release("1.0.0", 1, "1.0.0", 1), 0);
     }
 }

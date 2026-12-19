@@ -3,12 +3,21 @@ name: Release
 on:
   push:
     tags:
-      - 'v*.*.*'
+      - 'v*'
   workflow_dispatch:
     inputs:
       version:
-        description: 'Версия (semver, напр. 1.2.3)'
+        description: 'Версия (напр. v1, v1.1, v2)'
         required: true
+        default: 'v1'
+      hotfix:
+        description: 'Номер хотфикса (0 = релиз, 1+ = хотфикс внутри релиза)'
+        required: false
+        default: '0'
+      note:
+        description: 'Краткое описание релиза или хотфикса'
+        required: false
+        default: ''
 
 jobs:
   build-and-release:
@@ -26,16 +35,30 @@ jobs:
         id: ver
         shell: pwsh
         run: |
-          if ($env:GITHUB_REF -match '^refs/tags/v?(.+)$') {
-            $v = $Matches[1]
+          if ($env:GITHUB_REF -match '^refs/tags/(.+)$') {
+            $raw = $Matches[1]
           } elseif ('${{ inputs.version }}') {
-            $v = '${{ inputs.version }}'.TrimStart('vV')
+            $raw = '${{ inputs.version }}'
           } else {
             throw 'Version was not provided'
           }
-          if ($v -notmatch '^\d+\.\d+\.\d+$') { throw "Invalid semver: $v" }
-          "version=$v" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-          Write-Host "Version: $v"
+          if ($raw -notmatch '^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:-(?:fix|hf)(\d+))?$') {
+            throw "Invalid version tag: $raw"
+          }
+          $major = [int]$Matches[1]
+          $minor = if ($Matches[2]) { [int]$Matches[2] } else { 0 }
+          $patch = if ($Matches[3]) { [int]$Matches[3] } else { 0 }
+          $tagHf = if ($Matches[4]) { [int]$Matches[4] } else { 0 }
+          $inputHf = if ('${{ inputs.hotfix }}' -match '^\d+$') { [int]'${{ inputs.hotfix }}' } else { 0 }
+          $hf = [Math]::Max($tagHf, $inputHf)
+          $semver = "$major.$minor.$patch"
+          $releaseTag = if ($patch -gt 0) { "v$major.$minor.$patch" } elseif ($minor -gt 0) { "v$major.$minor" } else { "v$major" }
+          $display = if ($hf -gt 0) { "$releaseTag (fix $hf)" } else { $releaseTag }
+          "version=$semver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "release_tag=$releaseTag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "hotfix=$hf" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "display_version=$display" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          Write-Host "Version: $semver | Tag: $releaseTag | Hotfix: $hf | Display: $display"
 
       - name: Setup .NET SDK
         uses: actions/setup-dotnet@v4
@@ -187,6 +210,8 @@ jobs:
           UTOOL_GOOGLE_CLIENT_ID: ${{ secrets.UTOOL_GOOGLE_CLIENT_ID }}
           UTOOL_GOOGLE_CLIENT_SECRET: ${{ secrets.UTOOL_GOOGLE_CLIENT_SECRET }}
           UTOOL_SPREADSHEET_ID: ${{ secrets.UTOOL_SPREADSHEET_ID }}
+          UTOOL_HOTFIX_REV: ${{ steps.ver.outputs.hotfix }}
+          UTOOL_DISPLAY_VERSION: ${{ steps.ver.outputs.display_version }}
         run: |
           if (-not $env:UTOOL_GOOGLE_CLIENT_ID -or -not $env:UTOOL_GOOGLE_CLIENT_SECRET -or -not $env:UTOOL_SPREADSHEET_ID) {
             throw "One or more Google OAuth secrets are missing (UTOOL_GOOGLE_CLIENT_ID, UTOOL_GOOGLE_CLIENT_SECRET, UTOOL_SPREADSHEET_ID)"
@@ -249,7 +274,11 @@ jobs:
         shell: pwsh
         run: |
           $v = '${{ steps.ver.outputs.version }}'
-          ./scripts/package-release.ps1 -Version $v -OutDir release `
+          $tag = '${{ steps.ver.outputs.release_tag }}'
+          $hf = [int]'${{ steps.ver.outputs.hotfix }}'
+          $disp = '${{ steps.ver.outputs.display_version }}'
+          ./scripts/package-release.ps1 -Version $v -ReleaseTag $tag -Hotfix $hf -DisplayVersion $disp `
+            -OutDir release `
             -RepoOwner 'zarell1' `
             -RepoName 'UTool-Releases'
 
@@ -274,16 +303,61 @@ jobs:
           Copy-Item config/table-config.json release/table-config.json -Force
           python scripts/sign-manifest.py --manifest release/table-config.json
 
+      - name: Prepare release notes
+        shell: pwsh
+        env:
+          RELEASE_REPO_TOKEN: ${{ secrets.RELEASE_REPO_TOKEN }}
+          INPUT_NOTE: ${{ inputs.note }}
+        run: |
+          $tag = '${{ steps.ver.outputs.release_tag }}'
+          $hf = [int]'${{ steps.ver.outputs.hotfix }}'
+          $date = (Get-Date).ToUniversalTime().ToString('dd.MM.yyyy')
+          $note = if ([string]::IsNullOrWhiteSpace($env:INPUT_NOTE)) { 'Исправления и обновления стабильности.' } else { $env:INPUT_NOTE.Trim() }
+          New-Item -ItemType Directory -Path release -Force | Out-Null
+          if ($hf -gt 0) {
+            $headers = @{
+              Authorization = "Bearer $env:RELEASE_REPO_TOKEN"
+              Accept = 'application/vnd.github+json'
+            }
+            $existingBody = ''
+            try {
+              $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/zarell1/UTool-Releases/releases/tags/$tag" -Headers $headers
+              $existingBody = [string]$rel.body
+            } catch {
+              $existingBody = "UTool $tag"
+            }
+            $entry = "- **fix $hf** ($date): $note"
+            if ($existingBody -notmatch [regex]::Escape("**fix $hf**")) {
+              if ($existingBody -notmatch '### Хотфиксы') {
+                $existingBody = ($existingBody.TrimEnd() + "`n`n### Хотфиксы`n$entry`n")
+              } else {
+                $existingBody = ($existingBody.TrimEnd() + "`n$entry`n")
+              }
+            }
+            [IO.File]::WriteAllText('release/notes.md', $existingBody, (New-Object Text.UTF8Encoding $false))
+          } else {
+            if (-not [string]::IsNullOrWhiteSpace($env:INPUT_NOTE)) {
+              $body = "$note`n"
+            } elseif (Test-Path 'RELEASE_NOTES.md') {
+              $body = Get-Content 'RELEASE_NOTES.md' -Raw -Encoding UTF8
+            } else {
+              $body = "Обновление UTool $tag.`n"
+            }
+            [IO.File]::WriteAllText('release/notes.md', $body, (New-Object Text.UTF8Encoding $false))
+          }
+
       - name: Upload release assets
         uses: softprops/action-gh-release@v2
         with:
           repository: zarell1/UTool-Releases
           token: ${{ secrets.RELEASE_REPO_TOKEN }}
+          name: UTool ${{ steps.ver.outputs.release_tag }}
+          body_path: release/notes.md
           files: |
             release/UTool-*.zip
             release/UTool.exe
             release/MicrosoftEdgeWebView2RuntimeInstallerX64.exe
             release/manifest.json
             release/table-config.json
-          generate_release_notes: true
-          tag_name: v${{ steps.ver.outputs.version }}
+          generate_release_notes: false
+          tag_name: ${{ steps.ver.outputs.release_tag }}

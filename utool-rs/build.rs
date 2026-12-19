@@ -5,6 +5,8 @@ fn main() {
     println!("cargo:rerun-if-changed=../GeneralApp.Wpf/Assets/utool.ico");
     println!("cargo:rerun-if-changed=../GeneralApp.Wpf/Assets/Updater/updater.exe");
     println!("cargo:rerun-if-changed=.env.local");
+    println!("cargo:rerun-if-env-changed=UTOOL_HOTFIX_REV");
+    println!("cargo:rerun-if-env-changed=UTOOL_DISPLAY_VERSION");
     println!("cargo:rustc-check-cfg=cfg(has_embedded_updater)");
 
     let required_keys = [
