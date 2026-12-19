@@ -90,7 +90,7 @@ pub struct UpdateStatus {
 impl Default for UpdateStatus {
     fn default() -> Self {
         Self {
-            current_version: AppUpdater::current_display_version(),
+            current_version: AppUpdater::current_version().to_string(),
             latest_version: None,
             available: false,
             required: false,
@@ -110,10 +110,6 @@ impl Default for UpdateStatus {
 #[derive(Deserialize)]
 struct ManifestPayload {
     version: String,
-    #[serde(default)]
-    hotfix: u64,
-    #[serde(default)]
-    display_version: Option<String>,
     published_at: Option<String>,
     minimum_required_version: Option<String>,
     package: Option<ManifestPackage>,
@@ -165,23 +161,7 @@ impl AppUpdater {
     }
 
     pub fn current_version() -> &'static str {
-        env!("CARGO_PKG_VERSION")
-    }
-
-    pub fn current_hotfix() -> u64 {
-        option_env!("UTOOL_HOTFIX_REV")
-            .and_then(|s| s.trim().parse::<u64>().ok())
-            .unwrap_or(0)
-    }
-
-    pub fn current_display_version() -> String {
-        if let Some(disp) = option_env!("UTOOL_DISPLAY_VERSION")
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-        {
-            return disp.to_string();
-        }
-        format_display_version(Self::current_version(), Self::current_hotfix())
+        env!("UTOOL_VERSION")
     }
 
     pub fn get_status(&self) -> UpdateStatus {
@@ -201,7 +181,7 @@ impl AppUpdater {
     pub async fn check_for_update(&self) -> UpdateStatus {
         let Some(base_url) = Self::manifest_url() else {
             let mut st = self.status.lock().unwrap();
-            st.current_version = Self::current_display_version();
+            st.current_version = Self::current_version().to_string();
             st.available = false;
             st.required = false;
             st.last_error = None;
@@ -237,23 +217,27 @@ impl AppUpdater {
         match res {
             Ok(manifest) => {
                 let pkg = manifest.package.unwrap();
-                let current_semver = Self::current_version();
-                let current_hf = Self::current_hotfix();
-                let current_display = Self::current_display_version();
-                let latest_display = manifest
-                    .display_version
+                let current_str = Self::current_version().to_string();
+                let current_ver = AppVersion::parse_compat(&current_str).unwrap_or(AppVersion(0, 0, 0, 0));
+                let remote_ver = match AppVersion::parse_compat(&manifest.version) {
+                    Ok(v) => v,
+                    Err(err) => {
+                        st.last_error = Some(err.clone());
+                        st.state = "failed".to_string();
+                        paths::append_log_line(&self.paths.update_log(), &format!("Check failed: {err}"));
+                        return st.clone();
+                    }
+                };
+                let min_required_ver = manifest
+                    .minimum_required_version
                     .as_deref()
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                    .map(ToString::to_string)
-                    .unwrap_or_else(|| format_display_version(&manifest.version, manifest.hotfix));
-                let available = compare_release(current_semver, current_hf, &manifest.version, manifest.hotfix) < 0;
-                let required = compare_versions(
-                    current_semver,
-                    manifest.minimum_required_version.as_deref().unwrap_or("0.0.0"),
-                ) < 0;
-                st.current_version = current_display.clone();
-                st.latest_version = Some(latest_display.clone());
+                    .and_then(|s| AppVersion::parse_compat(s).ok())
+                    .unwrap_or(AppVersion(0, 0, 0, 0));
+                let available = remote_ver > current_ver;
+                let required = current_ver < min_required_ver;
+                let latest_str = remote_ver.to_string();
+                st.current_version = current_str.clone();
+                st.latest_version = Some(latest_str.clone());
                 st.available = available;
                 st.required = required;
                 st.package_size = pkg.size;
@@ -265,7 +249,7 @@ impl AppUpdater {
                 st.state = if available { "available" } else { "upToDate" }.to_string();
                 paths::append_log_line(
                     &self.paths.update_log(),
-                    &format!("Check: current={current_display}, latest={latest_display}, available={available}"),
+                    &format!("Check: current={current_str}, latest={latest_str}, available={available}"),
                 );
             }
             Err(err) => {
@@ -316,53 +300,87 @@ impl AppUpdater {
         }
 
         let res = async {
+            let current_ver = AppVersion::parse_compat(Self::current_version())?;
+            let remote_ver = AppVersion::parse_compat(&latest_ver)?;
+            if !(remote_ver > current_ver) {
+                return Err("Попытка установки устаревшей или текущей версии отклонена.".to_string());
+            }
+
             let ver_dir = self.paths.updates.join(safe_version_dir(&latest_ver));
             if ver_dir.exists() {
                 let _ = fs::remove_dir_all(&ver_dir);
             }
             fs::create_dir_all(&ver_dir).map_err(|e| e.to_string())?;
-            let zip_path = ver_dir.join("utool-update.zip");
-            let staging_dir = ver_dir.join("staging");
 
-            let mut resp = self.http.get(&pkg_url).send().await.map_err(|e| e.to_string())?;
-            if !resp.status().is_success() {
-                return Err(format!("HTTP {}", resp.status().as_u16()));
-            }
-            let total = resp.content_length().unwrap_or(pkg_size);
-            let mut file = fs::File::create(&zip_path).map_err(|e| e.to_string())?;
-            let mut done: u64 = 0;
-            let mut hasher = Sha256::new();
-            while let Some(chunk) = resp.chunk().await.map_err(|e| e.to_string())? {
-                file.write_all(&chunk).map_err(|e| e.to_string())?;
-                hasher.update(&chunk);
-                done += chunk.len() as u64;
-                if total > 0 {
-                    let pct = ((done * 100) / total).min(100) as i32;
-                    let mut st = self.status.lock().unwrap();
-                    st.progress = pct;
+            let prep = async {
+                let zip_part = ver_dir.join("utool-update.zip.part");
+                let zip_path = ver_dir.join("utool-update.zip");
+                let staging_dir = ver_dir.join("staging");
+
+                let sep = if pkg_url.contains('?') { '&' } else { '?' };
+                let dl_url = format!("{pkg_url}{sep}cache_bust={}", Utc::now().timestamp_millis());
+                let mut resp = self
+                    .http
+                    .get(&dl_url)
+                    .header("Cache-Control", "no-cache, no-store")
+                    .send()
+                    .await
+                    .map_err(|e| e.to_string())?;
+                if !resp.status().is_success() {
+                    return Err(format!("HTTP {}", resp.status().as_u16()));
                 }
+                let total = resp.content_length().unwrap_or(pkg_size);
+                let mut file = fs::File::create(&zip_part).map_err(|e| e.to_string())?;
+                let mut done: u64 = 0;
+                let mut hasher = Sha256::new();
+                while let Some(chunk) = resp.chunk().await.map_err(|e| e.to_string())? {
+                    file.write_all(&chunk).map_err(|e| e.to_string())?;
+                    hasher.update(&chunk);
+                    done += chunk.len() as u64;
+                    if total > 0 {
+                        let pct = ((done * 100) / total).min(100) as i32;
+                        let mut st = self.status.lock().unwrap();
+                        st.progress = pct;
+                    }
+                }
+                drop(file);
+
+                if pkg_size > 0 && done != pkg_size {
+                    return Err(format!(
+                        "Неполная загрузка пакета: ожидалось {pkg_size} байт, получено {done}."
+                    ));
+                }
+
+                let actual_hash = hex::encode(hasher.finalize());
+                if !actual_hash.eq_ignore_ascii_case(&pkg_sha) {
+                    return Err(format!(
+                        "Нарушена целостность пакета: ожидался SHA256 {pkg_sha}, получен {actual_hash}."
+                    ));
+                }
+
+                fs::rename(&zip_part, &zip_path).map_err(|e| e.to_string())?;
+
+                {
+                    let mut st = self.status.lock().unwrap();
+                    st.state = "extracting".to_string();
+                }
+
+                let zip_clone = zip_path.clone();
+                let staging_clone = staging_dir.clone();
+                tokio::task::spawn_blocking(move || extract_zip(&zip_clone, &staging_clone))
+                    .await
+                    .map_err(|e| e.to_string())??;
+
+                let staged_exe = staging_dir.join("UTool.exe");
+                verify_staged_pe(&staged_exe)?;
+                Ok::<String, String>(staging_dir.to_string_lossy().into_owned())
             }
-            drop(file);
+            .await;
 
-            let actual_hash = hex::encode(hasher.finalize());
-            if !actual_hash.eq_ignore_ascii_case(&pkg_sha) {
-                return Err(format!(
-                    "Нарушена целостность пакета: ожидался SHA256 {pkg_sha}, получен {actual_hash}."
-                ));
+            if prep.is_err() {
+                let _ = fs::remove_dir_all(&ver_dir);
             }
-
-            {
-                let mut st = self.status.lock().unwrap();
-                st.state = "extracting".to_string();
-            }
-
-            let zip_clone = zip_path.clone();
-            let staging_clone = staging_dir.clone();
-            tokio::task::spawn_blocking(move || extract_zip(&zip_clone, &staging_clone))
-                .await
-                .map_err(|e| e.to_string())??;
-
-            Ok::<String, String>(staging_dir.to_string_lossy().into_owned())
+            prep
         }
         .await;
 
@@ -475,6 +493,19 @@ fn extract_zip(zip_path: &Path, dest: &Path) -> Result<(), String> {
     Ok(())
 }
 
+fn verify_staged_pe(path: &Path) -> Result<(), String> {
+    let bytes = fs::read(path).map_err(|_| "В архиве обновления отсутствует UTool.exe.".to_string())?;
+    if bytes.len() < 64 || &bytes[0..2] != b"MZ" {
+        return Err("Извлечённый UTool.exe повреждён.".to_string());
+    }
+    Ok(())
+}
+
+fn is_valid_sha256_hex(s: &str) -> bool {
+    let trimmed = s.trim();
+    trimmed.len() == 64 && trimmed.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
 fn parse_and_verify_manifest(raw: &str) -> Result<ManifestPayload, String> {
     let root: Value = serde_json::from_str(raw).map_err(|e| e.to_string())?;
     let Some(sig_v) = root.get("signature") else {
@@ -490,49 +521,84 @@ fn parse_and_verify_manifest(raw: &str) -> Result<ManifestPayload, String> {
     let Some(pkg) = &manifest.package else {
         return Err("Манифест не содержит данных о пакете.".to_string());
     };
-    if pkg.url.trim().is_empty() || pkg.sha256.trim().is_empty() {
-        return Err("Манифест не содержит данных о пакете.".to_string());
+    let url = pkg.url.trim();
+    if url.is_empty() || !is_valid_sha256_hex(&pkg.sha256) {
+        return Err("Манифест содержит некорректные данные пакета.".to_string());
     }
-    if manifest.version.trim().is_empty() {
-        return Err("Манифест не содержит версии.".to_string());
+    let has_env_override = std::env::var("UTOOL_UPDATE_MANIFEST_URL")
+        .map(|s| !s.trim().is_empty())
+        .unwrap_or(false);
+    if !has_env_override && !url.starts_with("https://") {
+        return Err("URL пакета обновления должен использовать HTTPS.".to_string());
+    }
+    AppVersion::parse_compat(&manifest.version)?;
+    if let Some(min_v) = manifest.minimum_required_version.as_deref() {
+        if !min_v.trim().is_empty() {
+            AppVersion::parse_compat(min_v)?;
+        }
     }
     Ok(manifest)
 }
 
-fn parse_semver(v: &str) -> (u64, u64, u64) {
-    let clean = v.trim_start_matches(['v', 'V']);
-    let mut parts = clean.split('.').filter(|s| !s.is_empty());
-    let major = parts.next().and_then(|s| s.parse().ok()).unwrap_or(0);
-    let minor = parts.next().and_then(|s| s.parse().ok()).unwrap_or(0);
-    let patch = parts.next().and_then(|s| s.parse().ok()).unwrap_or(0);
-    (major, minor, patch)
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct AppVersion(pub u64, pub u64, pub u64, pub u64);
+
+impl std::fmt::Display for AppVersion {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}.{}.{}.{}", self.0, self.1, self.2, self.3)
+    }
 }
 
-fn compare_versions(a: &str, b: &str) -> i32 {
-    let pa = parse_semver(a);
-    let pb = parse_semver(b);
-    pa.cmp(&pb) as i32
-}
+impl AppVersion {
+    #[cfg(test)]
+    pub fn parse_strict(raw: &str) -> Result<Self, String> {
+        let clean = raw
+            .trim()
+            .strip_prefix('v')
+            .or_else(|| raw.trim().strip_prefix('V'))
+            .unwrap_or(raw.trim());
+        let parts: Vec<&str> = clean.split('.').collect();
+        if parts.len() != 4 {
+            return Err(format!("Некорректный формат версии '{raw}' (ожидается MAJOR.MINOR.BUILD.PATCH)."));
+        }
+        let mut nums = [0u64; 4];
+        for (i, part) in parts.iter().enumerate() {
+            if part.is_empty()
+                || !part.bytes().all(|b| b.is_ascii_digit())
+                || (*part != "0" && part.starts_with('0'))
+            {
+                return Err(format!("Некорректный компонент версии '{part}' в '{raw}'."));
+            }
+            nums[i] = part
+                .parse::<u64>()
+                .map_err(|_| format!("Слишком большое число в версии '{raw}'."))?;
+        }
+        Ok(Self(nums[0], nums[1], nums[2], nums[3]))
+    }
 
-fn compare_release(a_ver: &str, a_hf: u64, b_ver: &str, b_hf: u64) -> i32 {
-    let (am, an, ap) = parse_semver(a_ver);
-    let (bm, bn, bp) = parse_semver(b_ver);
-    (am, an, ap, a_hf).cmp(&(bm, bn, bp, b_hf)) as i32
-}
-
-pub fn format_display_version(semver: &str, hotfix: u64) -> String {
-    let (major, minor, patch) = parse_semver(semver);
-    let base = if patch > 0 {
-        format!("v{major}.{minor}.{patch}")
-    } else if minor > 0 {
-        format!("v{major}.{minor}")
-    } else {
-        format!("v{major}")
-    };
-    if hotfix > 0 {
-        format!("{base} (fix {hotfix})")
-    } else {
-        base
+    pub fn parse_compat(raw: &str) -> Result<Self, String> {
+        let trimmed = raw.trim();
+        let clean = trimmed
+            .strip_prefix('v')
+            .or_else(|| trimmed.strip_prefix('V'))
+            .unwrap_or(trimmed);
+        if clean.is_empty() {
+            return Err("Версия не задана.".to_string());
+        }
+        let parts: Vec<&str> = clean.split('.').collect();
+        if parts.is_empty() || parts.len() > 4 {
+            return Err(format!("Некорректный формат версии '{raw}'."));
+        }
+        let mut nums = [0u64; 4];
+        for (i, part) in parts.iter().enumerate() {
+            if part.is_empty() || !part.bytes().all(|b| b.is_ascii_digit()) {
+                return Err(format!("Некорректный формат версии '{raw}'."));
+            }
+            nums[i] = part
+                .parse::<u64>()
+                .map_err(|_| format!("Некорректный формат версии '{raw}'."))?;
+        }
+        Ok(Self(nums[0], nums[1], nums[2], nums[3]))
     }
 }
 
@@ -1289,16 +1355,38 @@ mod config_sync_tests {
     }
 
     #[test]
-    fn compact_display_version_and_hotfix_ordering() {
-        assert_eq!(format_display_version("1.0.0", 0), "v1");
-        assert_eq!(format_display_version("1.0.0", 1), "v1 (fix 1)");
-        assert_eq!(format_display_version("1.1.0", 0), "v1.1");
-        assert_eq!(format_display_version("1.1.0", 2), "v1.1 (fix 2)");
-        assert_eq!(format_display_version("2.0.0", 0), "v2");
+    fn four_component_version_ordering_and_validation() {
+        let p = |s: &str| AppVersion::parse_compat(s).unwrap();
+        assert!(p("1.0.100.0") < p("1.0.100.1"));
+        assert!(p("1.0.100.9") < p("1.0.100.10"));
+        assert!(p("1.0.100.15") < p("1.0.101.0"));
+        assert!(p("1.0.101.5") < p("1.1.102.0"));
 
-        assert!(compare_release("1.0.0", 0, "1.0.0", 1) < 0);
-        assert!(compare_release("1.0.0", 1, "1.0.0", 2) < 0);
-        assert!(compare_release("1.0.0", 2, "1.1.0", 0) < 0);
-        assert_eq!(compare_release("1.0.0", 1, "1.0.0", 1), 0);
+        // Migration compatibility with legacy 3-part versions.
+        assert!(p("1.0.0") < p("1.0.100.0"));
+        assert!(p("1.0.43") < p("1.0.100.0"));
+        assert_eq!(p("1.0.100.0"), p("v1.0.100.0"));
+        assert_eq!(p("1.0.100.2").to_string(), "1.0.100.2");
+
+        // Strict rejections.
+        assert!(AppVersion::parse_strict("1.0.100.2").is_ok());
+        assert!(AppVersion::parse_strict("1.0.100").is_err());
+        assert!(AppVersion::parse_strict("1.0.01.0").is_err());
+        assert!(AppVersion::parse_strict("1.0.100.0-fix1").is_err());
+        assert!(AppVersion::parse_compat("").is_err());
+        assert!(AppVersion::parse_compat("v1.0.bad.0").is_err());
+    }
+
+    #[test]
+    fn manifest_rejects_invalid_signature_and_bad_hash() {
+        assert!(!is_valid_sha256_hex("short"));
+        assert!(!is_valid_sha256_hex(&"z".repeat(64)));
+        assert!(is_valid_sha256_hex(&"a".repeat(64)));
+
+        let unsigned = r#"{"version":"1.0.100.0","package":{"url":"https://example.com/a.zip","size":10,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}"#;
+        assert!(parse_and_verify_manifest(unsigned).is_err());
+
+        let bad_sig = r#"{"version":"1.0.100.0","signature":"AAAA","package":{"url":"https://example.com/a.zip","size":10,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}"#;
+        assert!(parse_and_verify_manifest(bad_sig).is_err());
     }
 }

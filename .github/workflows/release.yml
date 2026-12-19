@@ -3,21 +3,31 @@ name: Release
 on:
   push:
     tags:
-      - 'v*'
+      - 'v*.*.*.*'
   workflow_dispatch:
     inputs:
-      version:
-        description: 'Версия (напр. v1, v1.1, v2)'
+      bump:
+        description: 'Тип обновления (MAJOR.MINOR.BUILD.PATCH)'
         required: true
-        default: 'v1'
-      hotfix:
-        description: 'Номер хотфикса (0 = релиз, 1+ = хотфикс внутри релиза)'
-        required: false
-        default: '0'
-      note:
-        description: 'Краткое описание релиза или хотфикса'
+        type: choice
+        default: patch
+        options:
+          - patch
+          - build
+          - minor
+          - major
+      explicit_version:
+        description: 'Явная версия (напр. 1.0.100.0, опционально)'
         required: false
         default: ''
+      note:
+        description: 'Описание изменений (опционально)'
+        required: false
+        default: ''
+
+concurrency:
+  group: utool-release
+  cancel-in-progress: false
 
 jobs:
   build-and-release:
@@ -30,35 +40,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
-      - name: Resolve version
-        id: ver
-        shell: pwsh
-        run: |
-          if ($env:GITHUB_REF -match '^refs/tags/(.+)$') {
-            $raw = $Matches[1]
-          } elseif ('${{ inputs.version }}') {
-            $raw = '${{ inputs.version }}'
-          } else {
-            throw 'Version was not provided'
-          }
-          if ($raw -notmatch '^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:-(?:fix|hf)(\d+))?$') {
-            throw "Invalid version tag: $raw"
-          }
-          $major = [int]$Matches[1]
-          $minor = if ($Matches[2]) { [int]$Matches[2] } else { 0 }
-          $patch = if ($Matches[3]) { [int]$Matches[3] } else { 0 }
-          $tagHf = if ($Matches[4]) { [int]$Matches[4] } else { 0 }
-          $inputHf = if ('${{ inputs.hotfix }}' -match '^\d+$') { [int]'${{ inputs.hotfix }}' } else { 0 }
-          $hf = [Math]::Max($tagHf, $inputHf)
-          $semver = "$major.$minor.$patch"
-          $releaseTag = if ($patch -gt 0) { "v$major.$minor.$patch" } elseif ($minor -gt 0) { "v$major.$minor" } else { "v$major" }
-          $display = if ($hf -gt 0) { "$releaseTag (fix $hf)" } else { $releaseTag }
-          "version=$semver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-          "release_tag=$releaseTag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-          "hotfix=$hf" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-          "display_version=$display" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-          Write-Host "Version: $semver | Tag: $releaseTag | Hotfix: $hf | Display: $display"
 
       - name: Setup .NET SDK
         uses: actions/setup-dotnet@v4
@@ -75,7 +56,7 @@ jobs:
         with:
           arch: x64
 
-      - name: Setup Python (для подписи манифеста)
+      - name: Setup Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -84,29 +65,54 @@ jobs:
         shell: pwsh
         run: python -m pip install --upgrade pip cryptography
 
-      - name: Patch version into csproj
+      - name: Resolve and sync version
+        id: ver
         shell: pwsh
+        env:
+          RELEASE_REPO_TOKEN: ${{ secrets.RELEASE_REPO_TOKEN }}
+          INPUT_BUMP: ${{ inputs.bump }}
+          INPUT_EXPLICIT: ${{ inputs.explicit_version }}
         run: |
-          $v = '${{ steps.ver.outputs.version }}'
-          $parts = $v.Split('.')
-          $asm = if ($parts.Count -ge 3) { "$($parts[0]).$($parts[1]).$($parts[2]).0" } else { "$v.0" }
-          $csproj = 'GeneralApp.Wpf/GeneralApp.Wpf.csproj'
-          (Get-Content $csproj) -replace '<Version>.*</Version>', "<Version>$v</Version>" `
-                                -replace '<AssemblyVersion>.*</AssemblyVersion>', "<AssemblyVersion>$asm</AssemblyVersion>" `
-                                -replace '<FileVersion>.*</FileVersion>', "<FileVersion>$asm</FileVersion>" `
-                                -replace '<InformationalVersion>.*</InformationalVersion>', "<InformationalVersion>$v</InformationalVersion>" |
-            Set-Content $csproj
-          Write-Host "Patched csproj to version $v"
-          $cargoToml = 'utool-rs/Cargo.toml'
-          $cargoRaw = Get-Content $cargoToml -Raw
-          $cargoPatched = [regex]::new('(?m)^version\s*=\s*"[^"]+"').Replace($cargoRaw, "version = `"$v`"", 1)
-          Set-Content -Path $cargoToml -Value $cargoPatched -NoNewline
-          Write-Host "Patched Cargo.toml to version $v"
+          New-Item -ItemType Directory -Force -Path build | Out-Null
+          $headers = @{
+            Authorization = "Bearer $env:RELEASE_REPO_TOKEN"
+            Accept = 'application/vnd.github+json'
+          }
+          $tagSet = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+          $tags = Invoke-RestMethod -Uri 'https://api.github.com/repos/zarell1/UTool-Releases/tags?per_page=100' -Headers $headers
+          foreach ($t in $tags) { [void]$tagSet.Add([string]$t.name) }
+          $rels = Invoke-RestMethod -Uri 'https://api.github.com/repos/zarell1/UTool-Releases/releases?per_page=100' -Headers $headers
+          foreach ($r in $rels) {
+            if (-not $r.draft -and $r.tag_name) { [void]$tagSet.Add([string]$r.tag_name) }
+          }
+          $tagsFile = 'build/existing_tags.json'
+          $arr = @($tagSet)
+          if ($arr.Count -eq 0) {
+            [IO.File]::WriteAllText($tagsFile, '[]', (New-Object Text.UTF8Encoding $false))
+          } else {
+            $arr | ConvertTo-Json | Out-File -FilePath $tagsFile -Encoding utf8
+          }
+          $tagRef = ''
+          if ($env:GITHUB_REF -match '^refs/tags/(.+)$') { $tagRef = $Matches[1] }
+          $bumpMode = if ([string]::IsNullOrWhiteSpace($env:INPUT_BUMP)) { 'patch' } else { $env:INPUT_BUMP.Trim() }
+          python scripts/version.py resolve `
+            --bump $bumpMode `
+            --explicit "$($env:INPUT_EXPLICIT)" `
+            --tag "$tagRef" `
+            --existing-tags-file $tagsFile `
+            --github-output "$env:GITHUB_OUTPUT"
+          if ($LASTEXITCODE -ne 0) { throw 'Version resolution failed' }
+          $resolved = (Get-Content $env:GITHUB_OUTPUT | Where-Object { $_ -like 'version=*' } | Select-Object -Last 1) -replace '^version=', ''
+          python scripts/version.py sync --version $resolved
+          if ($LASTEXITCODE -ne 0) { throw "Version sync failed for $resolved" }
+
+      - name: Run version manager unit tests
+        shell: pwsh
+        run: python -m unittest -v scripts/test_version.py
 
       - name: Restore
         shell: pwsh
-        run: |
-          dotnet restore GeneralApp.Updater/GeneralApp.Updater.csproj
+        run: dotnet restore GeneralApp.Updater/GeneralApp.Updater.csproj
 
       - name: Run smoke tests
         shell: pwsh
@@ -202,6 +208,8 @@ jobs:
 
       - name: Run Rust unit tests
         shell: pwsh
+        env:
+          UTOOL_VERSION: ${{ steps.ver.outputs.version }}
         run: cargo test --manifest-path utool-rs/Cargo.toml
 
       - name: Build Rust standalone executable
@@ -210,11 +218,10 @@ jobs:
           UTOOL_GOOGLE_CLIENT_ID: ${{ secrets.UTOOL_GOOGLE_CLIENT_ID }}
           UTOOL_GOOGLE_CLIENT_SECRET: ${{ secrets.UTOOL_GOOGLE_CLIENT_SECRET }}
           UTOOL_SPREADSHEET_ID: ${{ secrets.UTOOL_SPREADSHEET_ID }}
-          UTOOL_HOTFIX_REV: ${{ steps.ver.outputs.hotfix }}
-          UTOOL_DISPLAY_VERSION: ${{ steps.ver.outputs.display_version }}
+          UTOOL_VERSION: ${{ steps.ver.outputs.version }}
         run: |
           if (-not $env:UTOOL_GOOGLE_CLIENT_ID -or -not $env:UTOOL_GOOGLE_CLIENT_SECRET -or -not $env:UTOOL_SPREADSHEET_ID) {
-            throw "One or more Google OAuth secrets are missing (UTOOL_GOOGLE_CLIENT_ID, UTOOL_GOOGLE_CLIENT_SECRET, UTOOL_SPREADSHEET_ID)"
+            throw "One or more Google OAuth secrets are missing"
           }
           cargo build --release --manifest-path utool-rs/Cargo.toml
           if ($LASTEXITCODE -ne 0) {
@@ -274,11 +281,7 @@ jobs:
         shell: pwsh
         run: |
           $v = '${{ steps.ver.outputs.version }}'
-          $tag = '${{ steps.ver.outputs.release_tag }}'
-          $hf = [int]'${{ steps.ver.outputs.hotfix }}'
-          $disp = '${{ steps.ver.outputs.display_version }}'
-          ./scripts/package-release.ps1 -Version $v -ReleaseTag $tag -Hotfix $hf -DisplayVersion $disp `
-            -OutDir release `
+          ./scripts/package-release.ps1 -Version $v -OutDir release `
             -RepoOwner 'zarell1' `
             -RepoName 'UTool-Releases'
 
@@ -306,58 +309,92 @@ jobs:
       - name: Prepare release notes
         shell: pwsh
         env:
-          RELEASE_REPO_TOKEN: ${{ secrets.RELEASE_REPO_TOKEN }}
           INPUT_NOTE: ${{ inputs.note }}
         run: |
-          $tag = '${{ steps.ver.outputs.release_tag }}'
-          $hf = [int]'${{ steps.ver.outputs.hotfix }}'
-          $date = (Get-Date).ToUniversalTime().ToString('dd.MM.yyyy')
-          $note = if ([string]::IsNullOrWhiteSpace($env:INPUT_NOTE)) { 'Исправления и обновления стабильности.' } else { $env:INPUT_NOTE.Trim() }
+          $v = '${{ steps.ver.outputs.version }}'
           New-Item -ItemType Directory -Path release -Force | Out-Null
-          if ($hf -gt 0) {
-            $headers = @{
-              Authorization = "Bearer $env:RELEASE_REPO_TOKEN"
-              Accept = 'application/vnd.github+json'
-            }
-            $existingBody = ''
-            try {
-              $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/zarell1/UTool-Releases/releases/tags/$tag" -Headers $headers
-              $existingBody = [string]$rel.body
-            } catch {
-              $existingBody = "UTool $tag"
-            }
-            $entry = "- **fix $hf** ($date): $note"
-            if ($existingBody -notmatch [regex]::Escape("**fix $hf**")) {
-              if ($existingBody -notmatch '### Хотфиксы') {
-                $existingBody = ($existingBody.TrimEnd() + "`n`n### Хотфиксы`n$entry`n")
-              } else {
-                $existingBody = ($existingBody.TrimEnd() + "`n$entry`n")
-              }
-            }
-            [IO.File]::WriteAllText('release/notes.md', $existingBody, (New-Object Text.UTF8Encoding $false))
+          if (-not [string]::IsNullOrWhiteSpace($env:INPUT_NOTE)) {
+            $body = "## UTool $v`n`n$($env:INPUT_NOTE.Trim())`n"
+          } elseif (Test-Path 'RELEASE_NOTES.md') {
+            $body = Get-Content 'RELEASE_NOTES.md' -Raw -Encoding UTF8
           } else {
-            if (-not [string]::IsNullOrWhiteSpace($env:INPUT_NOTE)) {
-              $body = "$note`n"
-            } elseif (Test-Path 'RELEASE_NOTES.md') {
-              $body = Get-Content 'RELEASE_NOTES.md' -Raw -Encoding UTF8
-            } else {
-              $body = "Обновление UTool $tag.`n"
-            }
-            [IO.File]::WriteAllText('release/notes.md', $body, (New-Object Text.UTF8Encoding $false))
+            $body = "## UTool $v`n"
+          }
+          [IO.File]::WriteAllText('release/notes.md', $body, (New-Object Text.UTF8Encoding $false))
+
+      - name: Publish immutable release (draft then publish)
+        shell: pwsh
+        env:
+          RELEASE_REPO_TOKEN: ${{ secrets.RELEASE_REPO_TOKEN }}
+        run: |
+          $v = '${{ steps.ver.outputs.version }}'
+          $tag = '${{ steps.ver.outputs.tag }}'
+          $repo = 'zarell1/UTool-Releases'
+          $headers = @{
+            Authorization = "Bearer $env:RELEASE_REPO_TOKEN"
+            Accept = 'application/vnd.github+json'
+          }
+          $exists = $false
+          try {
+            $null = Invoke-RestMethod -Uri "https://api.github.com/repos/$repo/releases/tags/$tag" -Headers $headers
+            $exists = $true
+          } catch {
+            if ($_.Exception.Response.StatusCode.value__ -ne 404) { throw }
+          }
+          if ($exists) {
+            throw "Release $tag already exists in $repo. Releases are immutable."
           }
 
-      - name: Upload release assets
-        uses: softprops/action-gh-release@v2
-        with:
-          repository: zarell1/UTool-Releases
-          token: ${{ secrets.RELEASE_REPO_TOKEN }}
-          name: UTool ${{ steps.ver.outputs.release_tag }}
-          body_path: release/notes.md
-          files: |
-            release/UTool-*.zip
-            release/UTool.exe
-            release/MicrosoftEdgeWebView2RuntimeInstallerX64.exe
-            release/manifest.json
-            release/table-config.json
-          generate_release_notes: false
-          tag_name: ${{ steps.ver.outputs.release_tag }}
+          $files = @(
+            "release/UTool.exe",
+            "release/UTool-$v.zip",
+            "release/UTool-$v-offline.zip",
+            "release/MicrosoftEdgeWebView2RuntimeInstallerX64.exe",
+            "release/table-config.json",
+            "release/manifest.json"
+          )
+          foreach ($f in $files) {
+            if (-not (Test-Path -LiteralPath $f)) { throw "Missing release asset: $f" }
+          }
+
+          $bodyText = [IO.File]::ReadAllText('release/notes.md', [Text.Encoding]::UTF8)
+          $draftPayload = @{
+            tag_name = $tag
+            name = "UTool $v"
+            body = $bodyText
+            draft = $true
+            prerelease = $false
+          } | ConvertTo-Json -Depth 4
+          $draft = Invoke-RestMethod -Method Post -Uri "https://api.github.com/repos/$repo/releases" `
+            -Headers $headers -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($draftPayload))
+          $releaseId = $draft.id
+          $uploadBase = ($draft.upload_url -replace '\{\?name,label\}$', '')
+
+          try {
+            foreach ($f in $files) {
+              $name = [IO.Path]::GetFileName($f)
+              $encoded = [Uri]::EscapeDataString($name)
+              $uploadUri = "$uploadBase`?name=$encoded"
+              Write-Host "Uploading $name..."
+              $null = Invoke-RestMethod -Method Post -Uri $uploadUri -Headers $headers `
+                -ContentType 'application/octet-stream' -InFile $f
+            }
+            $check = Invoke-RestMethod -Uri "https://api.github.com/repos/$repo/releases/$releaseId" -Headers $headers
+            $uploadedNames = @($check.assets | Where-Object { $_.size -gt 0 } | ForEach-Object { $_.name })
+            foreach ($f in $files) {
+              $name = [IO.Path]::GetFileName($f)
+              if ($name -notin $uploadedNames) {
+                throw "Uploaded asset missing or empty on draft: $name"
+              }
+            }
+            $pubPayload = @{ draft = $false; make_latest = 'true' } | ConvertTo-Json
+            $published = Invoke-RestMethod -Method Patch -Uri "https://api.github.com/repos/$repo/releases/$releaseId" `
+              -Headers $headers -ContentType 'application/json' -Body $pubPayload
+            Write-Host "Published immutable release: $($published.html_url)"
+          } catch {
+            Write-Warning "Cleaning up incomplete draft release $releaseId..."
+            try {
+              $null = Invoke-RestMethod -Method Delete -Uri "https://api.github.com/repos/$repo/releases/$releaseId" -Headers $headers
+            } catch {}
+            throw
+          }

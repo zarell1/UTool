@@ -453,20 +453,22 @@ public sealed class UpdateService
 
     private static int CompareVersions(string a, string b)
     {
-        var pa = ParseSemver(a);
-        var pb = ParseSemver(b);
+        var pa = ParseVersion(a);
+        var pb = ParseVersion(b);
         int c = pa.Major.CompareTo(pb.Major); if (c != 0) return c;
         c = pa.Minor.CompareTo(pb.Minor); if (c != 0) return c;
+        c = pa.Build.CompareTo(pb.Build); if (c != 0) return c;
         return pa.Patch.CompareTo(pb.Patch);
     }
 
-    private static (int Major, int Minor, int Patch) ParseSemver(string v)
+    private static (int Major, int Minor, int Build, int Patch) ParseVersion(string v)
     {
-        var parts = (v ?? "0.0.0").TrimStart('v', 'V').Split('.', StringSplitOptions.RemoveEmptyEntries);
-        int major = parts.Length > 0 && int.TryParse(parts[0], out var x) ? x : 0;
-        int minor = parts.Length > 1 && int.TryParse(parts[1], out var y) ? y : 0;
-        int patch = parts.Length > 2 && int.TryParse(parts[2], out var z) ? z : 0;
-        return (major, minor, patch);
+        var parts = (v ?? "0.0.0.0").TrimStart('v', 'V').Split('.', StringSplitOptions.RemoveEmptyEntries);
+        int major = parts.Length > 0 && int.TryParse(parts[0], out var a) ? a : 0;
+        int minor = parts.Length > 1 && int.TryParse(parts[1], out var b) ? b : 0;
+        int build = parts.Length > 2 && int.TryParse(parts[2], out var c) ? c : 0;
+        int patch = parts.Length > 3 && int.TryParse(parts[3], out var d) ? d : 0;
+        return (major, minor, build, patch);
     }
 
     private static string SafeVersionDir(string version)

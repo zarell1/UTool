@@ -4654,11 +4654,11 @@
     function renderAppVersionBadge(status) {
       const node = document.getElementById('app-version-badge');
       if (!node) return;
-      const ver = String(status?.currentVersion || '').trim();
-      if (ver) {
-        node.textContent = ver;
-        node.title = `UTool ${ver}`;
-      }
+      const raw = String(status?.currentVersion || '').trim();
+      if (!raw) return;
+      const clean = raw.replace(/^[vV]/, '');
+      node.textContent = `v${clean}`;
+      node.title = `UTool ${clean}`;
     }
 
     async function checkAppUpdate() {

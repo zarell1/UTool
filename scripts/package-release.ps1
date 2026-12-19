@@ -1,9 +1,6 @@
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][string]$Version,
-    [string]$ReleaseTag = "",
-    [int]$Hotfix = 0,
-    [string]$DisplayVersion = "",
+    [Parameter(Mandatory)][ValidatePattern('^\d+\.\d+\.\d+\.\d+$')][string]$Version,
     [string]$StandaloneExe = "build/standalone/UTool.exe",
     [string]$OfflineInstaller = "build/webview2/MicrosoftEdgeWebView2RuntimeInstallerX64.exe",
     [string]$OutDir = "release",
@@ -23,10 +20,8 @@ if ($selfTest.ExitCode -ne 0) {
     throw "Standalone UTool.exe self-test failed with exit code $($selfTest.ExitCode)"
 }
 
-$tag = if ([string]::IsNullOrWhiteSpace($ReleaseTag)) { "v$Version" } else { $ReleaseTag.Trim() }
-$disp = if ([string]::IsNullOrWhiteSpace($DisplayVersion)) { $tag } else { $DisplayVersion.Trim() }
-
-$staging = Join-Path "build" "staging-$tag"
+$tag = "v$Version"
+$staging = Join-Path "build" "staging-$Version"
 if (Test-Path -LiteralPath $staging) {
     Remove-Item -LiteralPath $staging -Recurse -Force
 }
@@ -34,15 +29,15 @@ New-Item -ItemType Directory -Path $staging -Force | Out-Null
 Copy-Item -LiteralPath $StandaloneExe -Destination (Join-Path $staging "UTool.exe") -Force
 
 New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
-$zipName = "UTool-$tag.zip"
+$zipName = "UTool-$Version.zip"
 $zipPath = Join-Path $OutDir $zipName
 if (Test-Path -LiteralPath $zipPath) {
     Remove-Item -LiteralPath $zipPath -Force
 }
 Compress-Archive -Path (Join-Path $staging "UTool.exe") -DestinationPath $zipPath -CompressionLevel Optimal
 
-if (Test-Path -LiteralPath $OfflineInstaller) {
-    $offlineZipPath = Join-Path $OutDir "UTool-$tag-offline.zip"
+if (-not [string]::IsNullOrWhiteSpace($OfflineInstaller) -and (Test-Path -LiteralPath $OfflineInstaller)) {
+    $offlineZipPath = Join-Path $OutDir "UTool-$Version-offline.zip"
     if (Test-Path -LiteralPath $offlineZipPath) {
         Remove-Item -LiteralPath $offlineZipPath -Force
     }
@@ -63,10 +58,8 @@ try {
 $size = (Get-Item -LiteralPath $zipPath).Length
 $manifest = [ordered]@{
     version = $Version
-    display_version = $disp
-    hotfix = $Hotfix
     published_at = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
-    minimum_required_version = "1.0.0"
+    minimum_required_version = "1.0.0.0"
     package = [ordered]@{
         url = "https://github.com/$RepoOwner/$RepoName/releases/download/$tag/$zipName"
         size = $size
@@ -75,8 +68,8 @@ $manifest = [ordered]@{
 }
 
 $manifestPath = Join-Path $OutDir "manifest.json"
-$manifest | ConvertTo-Json -Depth 5 |
-    Out-File -FilePath $manifestPath -Encoding utf8
+$json = $manifest | ConvertTo-Json -Depth 5
+[System.IO.File]::WriteAllText($manifestPath, $json + [Environment]::NewLine, (New-Object System.Text.UTF8Encoding $false))
 
 Remove-Item -LiteralPath $staging -Recurse -Force
 Write-Host "[package] $zipPath ($size bytes)"
