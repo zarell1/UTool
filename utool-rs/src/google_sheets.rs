@@ -178,6 +178,28 @@ fn build_default_visual_config(sheet_id: &str) -> Value {
     cfg
 }
 
+#[derive(Clone, Default)]
+struct CommonGridCell {
+    formatted: String,
+    has_validation: bool,
+    validation_options: Vec<String>,
+    has_text_format: bool,
+}
+
+fn match_dropdown_option(options: &[String], count: i64) -> Option<String> {
+    let target = format!("{count}/3");
+    for raw in options {
+        let norm = raw
+            .trim()
+            .trim_start_matches(['\'', '`'])
+            .replace(' ', "");
+        if norm == target {
+            return Some(raw.clone());
+        }
+    }
+    None
+}
+
 impl GoogleSheetsService {
     pub fn new(paths: AppPaths) -> Self {
         let http = Client::builder()
@@ -550,7 +572,7 @@ impl GoogleSheetsService {
             .as_array()
             .ok_or_else(|| "Некорректные результаты автоматизации.".to_string())?;
 
-        let rows = self.read_rows("'Общая таблица'!A1:Z300").await?;
+        let (sheet_id, rows, grid) = self.read_common_grid().await?;
         let (row_by_steam, duplicates) = index_common_roster_rows(&rows);
         if !duplicates.is_empty() {
             return Err(format!(
@@ -559,11 +581,11 @@ impl GoogleSheetsService {
             ));
         }
 
-        let mut value_updates = Vec::<Value>::new();
-        let mut text_format_targets = Vec::<(usize, usize)>::new();
+        let mut cell_updates = Vec::<(usize, usize, String, bool, bool)>::new();
         let mut undo_cells = Vec::<UndoCell>::new();
         let mut missing = Vec::<String>::new();
         let mut invalid = Vec::<String>::new();
+        let mut sample_diag: Option<String> = None;
 
         for item in items {
             let steam_id = item.get("steamId").and_then(|v| v.as_str()).unwrap_or("").trim();
@@ -584,20 +606,34 @@ impl GoogleSheetsService {
 
             let w_range = format!("'Общая таблица'!{}{row1}", column_to_letters(warns_col + 1));
             let r_range = format!("'Общая таблица'!{}{row1}", column_to_letters(reprimands_col + 1));
+            let default_cell = CommonGridCell::default();
+            let w_meta = grid.get(row1 - 1).and_then(|r| r.get(warns_col)).unwrap_or(&default_cell);
+            let r_meta = grid.get(row1 - 1).and_then(|r| r.get(reprimands_col)).unwrap_or(&default_cell);
+
+            let w_val = match_dropdown_option(&w_meta.validation_options, warns)
+                .unwrap_or_else(|| format!("{warns}/3"));
+            let r_val = match_dropdown_option(&r_meta.validation_options, reprimands)
+                .unwrap_or_else(|| format!("{reprimands}/3"));
+
+            if sample_diag.is_none() {
+                sample_diag = Some(format!(
+                    "has_validation={}, options={:?}, has_text_format={}",
+                    w_meta.has_validation, w_meta.validation_options, w_meta.has_text_format
+                ));
+            }
+
             undo_cells.push(UndoCell {
-                range: w_range.clone(),
-                value: clean_discipline_text(&cell(&rows, row1 - 1, warns_col)),
+                range: w_range,
+                value: clean_discipline_text(&w_meta.formatted),
                 kind: Some("raw".to_string()),
             });
             undo_cells.push(UndoCell {
-                range: r_range.clone(),
-                value: clean_discipline_text(&cell(&rows, row1 - 1, reprimands_col)),
+                range: r_range,
+                value: clean_discipline_text(&r_meta.formatted),
                 kind: Some("raw".to_string()),
             });
-            text_format_targets.push((row1, warns_col));
-            text_format_targets.push((row1, reprimands_col));
-            value_updates.push(value_update(&w_range, Value::String(format!("{warns}/3"))));
-            value_updates.push(value_update(&r_range, Value::String(format!("{reprimands}/3"))));
+            cell_updates.push((row1, warns_col, w_val, w_meta.has_validation, w_meta.has_text_format));
+            cell_updates.push((row1, reprimands_col, r_val, r_meta.has_validation, r_meta.has_text_format));
         }
 
         if !missing.is_empty() {
@@ -606,13 +642,18 @@ impl GoogleSheetsService {
         if !invalid.is_empty() {
             return Err(format!("Некорректные варны/преды (ожидается 0-3): {}. Таблица не изменена.", invalid.join(", ")));
         }
-        if value_updates.is_empty() {
+        if cell_updates.is_empty() {
             return Err("Нет распознанных данных для записи.".to_string());
         }
 
-        // Set explicit TEXT format first so "1/3" stays literal without a leading apostrophe or date conversion.
-        self.apply_common_text_formats(&text_format_targets).await?;
-        self.apply_value_updates(&value_updates, "USER_ENTERED").await?;
+        let diag_line = format!(
+            "count_written={}, {}",
+            cell_updates.len(),
+            sample_diag.unwrap_or_else(|| "no_sample".to_string())
+        );
+        paths::append_log_line(&self.paths.logs.join("discipline.log"), &diag_line);
+
+        self.apply_common_cell_updates(sheet_id, &cell_updates).await?;
 
         let undo_action = UndoAction {
             id: Uuid::new_v4().simple().to_string(),
@@ -651,15 +692,13 @@ impl GoogleSheetsService {
         }
 
         let mut format_targets = Vec::<(usize, usize, bool)>::new();
-        let mut common_format_targets = Vec::<(usize, usize)>::new();
         let mut rating_updates = Vec::new();
-        let mut common_updates = Vec::new();
+        let mut common_updates = Vec::<(usize, usize, String, bool, bool)>::new();
         for c in &undo_cells {
             if is_common_discipline_range(&c.range) {
                 if let (Some(row1), Some(col0)) = (extract_row_number(&c.range), extract_col_index(&c.range)) {
-                    common_format_targets.push((row1, col0));
+                    common_updates.push((row1, col0, clean_discipline_text(&c.value), true, false));
                 }
-                common_updates.push(value_update(&c.range, Value::String(clean_discipline_text(&c.value))));
             } else {
                 let kind = infer_undo_cell_kind(c);
                 if is_rating_cell_range(&c.range) && matches!(kind, "hours" | "points") {
@@ -676,11 +715,18 @@ impl GoogleSheetsService {
         if !rating_updates.is_empty() {
             self.apply_value_updates(&rating_updates, "RAW").await?;
         }
-        if !common_format_targets.is_empty() {
-            self.apply_common_text_formats(&common_format_targets).await?;
-        }
         if !common_updates.is_empty() {
-            self.apply_value_updates(&common_updates, "USER_ENTERED").await?;
+            let token = self.get_access_token().await?;
+            let meta = self.get_spreadsheet_sheets_json(&token).await?;
+            let sheet_id = meta
+                .get("sheets")
+                .and_then(|v| v.as_array())
+                .and_then(|arr| {
+                    arr.iter().find(|s| s.get("title").and_then(|t| t.as_str()) == Some("Общая таблица"))
+                })
+                .and_then(|s| s.get("sheetId").and_then(|id| id.as_i64()))
+                .ok_or_else(|| "В таблице не найден лист «Общая таблица».".to_string())?;
+            self.apply_common_cell_updates(sheet_id, &common_updates).await?;
         }
 
         history.retain(|a| a.id != action.id);
@@ -1079,33 +1125,119 @@ impl GoogleSheetsService {
         ensure_spreadsheet_response(status, text, None)
     }
 
-    async fn apply_common_text_formats(&self, cells: &[(usize, usize)]) -> Result<(), String> {
-        let mut seen = HashSet::<(usize, usize)>::new();
-        let unique: Vec<(usize, usize)> = cells
-            .iter()
-            .copied()
-            .filter(|item| seen.insert(*item))
-            .collect();
-        if unique.is_empty() {
-            return Ok(());
-        }
-
+    async fn read_common_grid(&self) -> Result<(i64, Vec<Vec<String>>, Vec<Vec<CommonGridCell>>), String> {
         let token = self.get_access_token().await?;
-        let meta = self.get_spreadsheet_sheets_json(&token).await?;
-        let sheet_id = meta
-            .get("sheets")
-            .and_then(|v| v.as_array())
-            .and_then(|arr| {
-                arr.iter().find(|s| s.get("title").and_then(|t| t.as_str()) == Some("Общая таблица"))
-            })
-            .and_then(|s| s.get("sheetId").and_then(|id| id.as_i64()))
+        let sid = spreadsheet_id();
+        let url = format!("https://sheets.googleapis.com/v4/spreadsheets/{sid}");
+        let resp = self
+            .http
+            .get(&url)
+            .query(&[
+                ("ranges", "'Общая таблица'!A1:Z300"),
+                ("includeGridData", "true"),
+                ("fields", "sheets(properties(sheetId,title),data.rowData.values(formattedValue,dataValidation,userEnteredFormat.numberFormat))"),
+            ])
+            .bearer_auth(&token)
+            .send()
+            .await
+            .map_err(|e| format!("Ошибка чтения листа «Общая таблица»: {e}"))?;
+        let status = resp.status();
+        let text = resp.text().await.unwrap_or_default();
+        ensure_spreadsheet_response(status, text.clone(), None)?;
+        let root: Value = serde_json::from_str(&text)
+            .map_err(|e| format!("Ошибка разбора данных «Общей таблицы»: {e}"))?;
+        let sheet = root
+            .pointer("/sheets/0")
             .ok_or_else(|| "В таблице не найден лист «Общая таблица».".to_string())?;
+        let sheet_id = sheet
+            .pointer("/properties/sheetId")
+            .and_then(|v| v.as_i64())
+            .ok_or_else(|| "Не удалось определить sheetId листа «Общая таблица».".to_string())?;
 
-        let requests: Vec<Value> = unique
-            .into_iter()
-            .map(|(row1, col0)| {
+        let mut rows = Vec::new();
+        let mut grid = Vec::new();
+        if let Some(row_data) = sheet.pointer("/data/0/rowData").and_then(|v| v.as_array()) {
+            for r in row_data {
+                let mut text_row = Vec::new();
+                let mut meta_row = Vec::new();
+                if let Some(vals) = r.get("values").and_then(|v| v.as_array()) {
+                    for c in vals {
+                        let formatted = c
+                            .get("formattedValue")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("")
+                            .to_string();
+                        let dv = c.get("dataValidation").filter(|v| v.is_object());
+                        let has_validation = dv.is_some();
+                        let validation_options = dv
+                            .and_then(|d| d.pointer("/condition/values"))
+                            .and_then(|v| v.as_array())
+                            .map(|arr| {
+                                arr.iter()
+                                    .filter_map(|item| item.get("userEnteredValue").and_then(|v| v.as_str()))
+                                    .map(ToString::to_string)
+                                    .collect::<Vec<_>>()
+                            })
+                            .unwrap_or_default();
+                        let has_text_format = c
+                            .pointer("/userEnteredFormat/numberFormat/type")
+                            .and_then(|v| v.as_str())
+                            == Some("TEXT");
+                        text_row.push(formatted.clone());
+                        meta_row.push(CommonGridCell {
+                            formatted,
+                            has_validation,
+                            validation_options,
+                            has_text_format,
+                        });
+                    }
+                }
+                rows.push(text_row);
+                grid.push(meta_row);
+            }
+        }
+        Ok((sheet_id, rows, grid))
+    }
+
+    async fn apply_common_cell_updates(
+        &self,
+        sheet_id: i64,
+        updates: &[(usize, usize, String, bool, bool)],
+    ) -> Result<(), String> {
+        if updates.is_empty() {
+            return Err("Нет распознанных данных для записи.".to_string());
+        }
+        let token = self.get_access_token().await?;
+        let requests: Vec<Value> = updates
+            .iter()
+            .map(|(row1, col0, val, has_validation, clear_text_format)| {
+                let (cell_obj, fields) = if *has_validation && *clear_text_format {
+                    // Clear previously forced TEXT format so native dropdown chip colors apply again.
+                    (
+                        json!({
+                            "userEnteredValue": { "stringValue": val },
+                            "userEnteredFormat": {}
+                        }),
+                        "userEnteredValue,userEnteredFormat.numberFormat",
+                    )
+                } else if *has_validation {
+                    (
+                        json!({
+                            "userEnteredValue": { "stringValue": val }
+                        }),
+                        "userEnteredValue",
+                    )
+                } else {
+                    (
+                        json!({
+                            "userEnteredValue": { "stringValue": val },
+                            "userEnteredFormat": { "numberFormat": { "type": "TEXT" } }
+                        }),
+                        "userEnteredValue,userEnteredFormat.numberFormat",
+                    )
+                };
                 json!({
-                    "repeatCell": {
+                    "updateCells": {
                         "range": {
                             "sheetId": sheet_id,
                             "startRowIndex": row1.saturating_sub(1),
@@ -1113,12 +1245,8 @@ impl GoogleSheetsService {
                             "startColumnIndex": col0,
                             "endColumnIndex": col0 + 1,
                         },
-                        "cell": {
-                            "userEnteredFormat": {
-                                "numberFormat": { "type": "TEXT" }
-                            }
-                        },
-                        "fields": "userEnteredFormat.numberFormat"
+                        "rows": [{ "values": [cell_obj] }],
+                        "fields": fields
                     }
                 })
             })
@@ -1132,7 +1260,7 @@ impl GoogleSheetsService {
             .json(&json!({ "requests": requests }))
             .send()
             .await
-            .map_err(|e| format!("Ошибка текстового форматирования ячеек «Общей таблицы»: {e}"))?;
+            .map_err(|e| format!("Ошибка записи ячеек «Общей таблицы»: {e}"))?;
         let status = resp.status();
         let text = resp.text().await.unwrap_or_default();
         ensure_spreadsheet_response(status, text, None)
@@ -2378,5 +2506,20 @@ mod undo_tests {
         assert_eq!(clean_discipline_text(" 2/3 "), "2/3");
         assert_eq!(clean_discipline_text("0/3"), "0/3");
         assert_eq!(clean_discipline_text(""), "");
+    }
+
+    #[test]
+    fn match_dropdown_option_handles_exact_and_spaced_variants() {
+        let opts = vec![
+            "0/3".to_string(),
+            " 1/3 ".to_string(),
+            "2 / 3".to_string(),
+            "'3/3".to_string(),
+        ];
+        assert_eq!(match_dropdown_option(&opts, 0), Some("0/3".to_string()));
+        assert_eq!(match_dropdown_option(&opts, 1), Some(" 1/3 ".to_string()));
+        assert_eq!(match_dropdown_option(&opts, 2), Some("2 / 3".to_string()));
+        assert_eq!(match_dropdown_option(&opts, 3), Some("'3/3".to_string()));
+        assert_eq!(match_dropdown_option(&opts, 4), None);
     }
 }
