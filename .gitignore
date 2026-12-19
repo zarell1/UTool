@@ -26,3 +26,5 @@ utool-live.png
 last-analyzed-values.txt
 utool-rs/target/
 work/
+.env.local
+utool-rs/.env.local

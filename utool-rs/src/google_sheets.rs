@@ -212,6 +212,10 @@ impl GoogleSheetsService {
     }
 
     pub async fn sign_in(&self) -> Result<Value, String> {
+        let cid = client_id();
+        if cid.is_empty() || client_secret().is_empty() {
+            return Err("В этой сборке не настроены параметры Google OAuth.".to_string());
+        }
         let listener = TcpListener::bind("127.0.0.1:0")
             .await
             .map_err(|_| "Не удалось открыть локальный OAuth-порт. Повторите попытку входа.".to_string())?;
@@ -225,7 +229,6 @@ impl GoogleSheetsService {
         let code_verifier = random_base64url(64);
         let code_challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(code_verifier.as_bytes()));
 
-        let cid = client_id();
         let mut auth_url = url::Url::parse("https://accounts.google.com/o/oauth2/v2/auth").unwrap();
         auth_url
             .query_pairs_mut()
