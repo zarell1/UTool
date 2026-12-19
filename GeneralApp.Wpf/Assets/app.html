@@ -3756,6 +3756,13 @@
     let feedStickToBottom = true;
     let feedProgrammaticScroll = false;
     let feedBottomRaf = 0;
+    let feedProgrammaticClearRaf = 0;
+    let feedUserScrollIntentUntil = 0;
+    let feedPointerScrolling = false;
+    let automationStickToBottom = true;
+    let automationUserScrollIntentUntil = 0;
+    let automationPointerScrolling = false;
+    let automationProgrammaticScroll = false;
     let isSendingCommand = false;
     let clearFeedTooltipTimer = 0;
     let hasFeedItems = false;
@@ -3943,6 +3950,14 @@
       feedScrollFrame = window.requestAnimationFrame(tickFeedScroll);
     }
 
+    function markFeedUserScrollIntent(ms = 450) {
+      feedUserScrollIntentUntil = performance.now() + ms;
+    }
+
+    function markAutomationUserScrollIntent(ms = 450) {
+      automationUserScrollIntentUntil = performance.now() + ms;
+    }
+
     function scrollFeedToBottom() {
       const viewport = feedViewportNode || document.getElementById('message-viewport');
       if (!viewport) {
@@ -3961,7 +3976,13 @@
       feedScrollFrom = maxScroll;
       viewport.scrollTop = maxScroll;
       updateFeedScrollbar();
-      queueMicrotask(() => { feedProgrammaticScroll = false; });
+      if (feedProgrammaticClearRaf) {
+        window.cancelAnimationFrame(feedProgrammaticClearRaf);
+      }
+      feedProgrammaticClearRaf = window.requestAnimationFrame(() => {
+        feedProgrammaticClearRaf = 0;
+        feedProgrammaticScroll = false;
+      });
     }
 
     function forceFeedToBottom() {
@@ -3982,15 +4003,52 @@
       feedScrollRegionNode = region;
 
       viewport.addEventListener('wheel', (event) => {
+        markFeedUserScrollIntent(500);
         if (event.deltaY < 0) {
           feedStickToBottom = false;
+        } else if (event.deltaY > 0 && isFeedAtBottom(48)) {
+          feedStickToBottom = true;
         }
       }, { passive: true });
 
+      viewport.addEventListener('pointerdown', () => {
+        feedPointerScrolling = true;
+        markFeedUserScrollIntent(800);
+      }, { passive: true });
+
+      viewport.addEventListener('touchstart', () => {
+        feedPointerScrolling = true;
+        markFeedUserScrollIntent(800);
+      }, { passive: true });
+
+      window.addEventListener('pointerup', () => {
+        feedPointerScrolling = false;
+      }, { passive: true });
+
+      window.addEventListener('pointercancel', () => {
+        feedPointerScrolling = false;
+      }, { passive: true });
+
+      window.addEventListener('touchend', () => {
+        feedPointerScrolling = false;
+      }, { passive: true });
+
+      viewport.addEventListener('keydown', (event) => {
+        if (event.key === 'ArrowUp' || event.key === 'PageUp' || event.key === 'Home') {
+          feedStickToBottom = false;
+          markFeedUserScrollIntent(500);
+        } else if (event.key === 'ArrowDown' || event.key === 'PageDown' || event.key === 'End') {
+          markFeedUserScrollIntent(500);
+        }
+      });
+
       viewport.addEventListener('scroll', () => {
         feedScrollTarget = viewport.scrollTop;
-        if (!feedProgrammaticScroll) {
-          feedStickToBottom = isFeedAtBottom(36);
+        const atBottom = isFeedAtBottom(36);
+        if (atBottom) {
+          feedStickToBottom = true;
+        } else if (!feedProgrammaticScroll && (feedPointerScrolling || performance.now() <= feedUserScrollIntentUntil)) {
+          feedStickToBottom = false;
         }
         if (!feedScrollbarRaf) {
           feedScrollbarRaf = window.requestAnimationFrame(() => {
@@ -4000,9 +4058,66 @@
         }
       }, { passive: true });
 
-      window.addEventListener('resize', () => {
+      const handleViewportRestore = () => {
         syncFeedMetrics();
-      }, { passive: true });
+        if (feedStickToBottom) {
+          scrollFeedToBottom();
+          requestAnimationFrame(() => {
+            if (feedStickToBottom) {
+              scrollFeedToBottom();
+            }
+          });
+        }
+        const autoConsole = document.getElementById('automation-console');
+        if (autoConsole && automationStickToBottom) {
+          automationProgrammaticScroll = true;
+          autoConsole.scrollTop = autoConsole.scrollHeight;
+          requestAnimationFrame(() => { automationProgrammaticScroll = false; });
+        }
+      };
+
+      window.addEventListener('resize', handleViewportRestore, { passive: true });
+      window.addEventListener('focus', handleViewportRestore, { passive: true });
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) {
+          handleViewportRestore();
+        }
+      });
+
+      const autoConsole = document.getElementById('automation-console');
+      if (autoConsole) {
+        autoConsole.addEventListener('wheel', (event) => {
+          markAutomationUserScrollIntent(500);
+          if (event.deltaY < 0) {
+            automationStickToBottom = false;
+          } else if (event.deltaY > 0 && (autoConsole.scrollHeight - autoConsole.clientHeight - autoConsole.scrollTop) <= 48) {
+            automationStickToBottom = true;
+          }
+        }, { passive: true });
+        autoConsole.addEventListener('pointerdown', () => {
+          automationPointerScrolling = true;
+          markAutomationUserScrollIntent(800);
+        }, { passive: true });
+        window.addEventListener('pointerup', () => {
+          automationPointerScrolling = false;
+        }, { passive: true });
+        autoConsole.addEventListener('keydown', (event) => {
+          if (event.key === 'ArrowUp' || event.key === 'PageUp' || event.key === 'Home') {
+            automationStickToBottom = false;
+            markAutomationUserScrollIntent(500);
+          } else if (event.key === 'ArrowDown' || event.key === 'PageDown' || event.key === 'End') {
+            markAutomationUserScrollIntent(500);
+          }
+        });
+        autoConsole.addEventListener('scroll', () => {
+          const atBottom = (autoConsole.scrollHeight - autoConsole.clientHeight - autoConsole.scrollTop) <= 32;
+          if (atBottom) {
+            automationStickToBottom = true;
+          } else if (!automationProgrammaticScroll && (automationPointerScrolling || performance.now() <= automationUserScrollIntentUntil)) {
+            automationStickToBottom = false;
+          }
+        }, { passive: true });
+      }
 
       syncFeedMetrics();
     }
@@ -5008,16 +5123,18 @@
       const body = document.createElement('b');
       body.textContent = `>_ : ${text}`;
       line.append(time, body);
-      const wasAtBottom = (consoleNode.scrollHeight - consoleNode.clientHeight - consoleNode.scrollTop) <= 32;
       consoleNode.append(line);
-      if (wasAtBottom) {
+      if (automationStickToBottom) {
+        automationProgrammaticScroll = true;
         consoleNode.scrollTop = consoleNode.scrollHeight;
+        requestAnimationFrame(() => { automationProgrammaticScroll = false; });
       }
       scheduleFindRefresh();
     }
 
     function clearAutomationConsole() {
       document.getElementById('automation-console').replaceChildren();
+      automationStickToBottom = true;
       document.getElementById('automation-state').textContent = 'Готово';
       document.getElementById('automation-clear').disabled = true;
       automationStarted = true;
