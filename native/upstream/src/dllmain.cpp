@@ -1498,6 +1498,24 @@ namespace
 
     INIT_ONCE g_bridgeInitOnce = INIT_ONCE_STATIC_INIT;
 
+    bool HasGarrysModFolderInAncestors(const std::wstring& exePath)
+    {
+        std::wstring dir = exePath;
+        for (int depth = 0; depth < 3; ++depth)
+        {
+            const size_t slash = dir.find_last_of(L"\\/");
+            if (slash == std::wstring::npos || slash == 0) break;
+            dir = dir.substr(0, slash);
+            const std::wstring candidate = dir + L"\\garrysmod";
+            const DWORD attrs = GetFileAttributesW(candidate.c_str());
+            if (attrs != INVALID_FILE_ATTRIBUTES && (attrs & FILE_ATTRIBUTE_DIRECTORY) != 0)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     bool IsCurrentProcessGmod()
     {
         wchar_t exePath[MAX_PATH * 4]{};
@@ -1506,7 +1524,29 @@ namespace
         const std::wstring path(exePath, len);
         const size_t slash = path.find_last_of(L"\\/");
         const std::wstring fileName = slash == std::wstring::npos ? path : path.substr(slash + 1);
-        return _wcsicmp(fileName.c_str(), L"gmod.exe") == 0;
+        std::wstring lower = fileName;
+        for (wchar_t& ch : lower)
+        {
+            if (ch >= L'A' && ch <= L'Z') ch = static_cast<wchar_t>(ch + (L'a' - L'A'));
+        }
+
+        if (lower == L"gmod.exe" || lower == L"gmod_x64.exe" || lower == L"gmod64.exe"
+            || lower == L"gmod_x86.exe" || lower == L"garrysmod.exe")
+        {
+            return true;
+        }
+        if ((lower.rfind(L"gmod_", 0) == 0 || lower.rfind(L"gmod64", 0) == 0)
+            && lower.size() > 4 && lower.compare(lower.size() - 4, 4, L".exe") == 0
+            && lower.find(L"cef") == std::wstring::npos
+            && lower.find(L"crash") == std::wstring::npos)
+        {
+            return true;
+        }
+        if (lower == L"hl2.exe")
+        {
+            return HasGarrysModFolderInAncestors(path);
+        }
+        return false;
     }
 
     BOOL CALLBACK BridgeInitOnceProc(PINIT_ONCE, PVOID, PVOID*)

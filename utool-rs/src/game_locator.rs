@@ -6,6 +6,13 @@ use std::path::{Path, PathBuf};
 
 const GMOD_APP_ID: &str = "4000";
 
+pub fn is_gmod_exe_path(exe_path: &str) -> bool {
+    Path::new(exe_path)
+        .parent()
+        .and_then(find_parent_install)
+        .is_some()
+}
+
 pub fn find_gmod_install(running_pids: &[u32]) -> Option<String> {
     for &pid in running_pids {
         if let Some(exe) = win32::get_process_exe_path(pid) {
@@ -143,7 +150,22 @@ fn find_parent_install(start: &Path) -> Option<String> {
 }
 
 fn validate_gmod_path(path: &Path) -> Option<String> {
-    if path.join("gmod.exe").is_file() && path.join("garrysmod").is_dir() {
+    if !path.join("garrysmod").is_dir() {
+        return None;
+    }
+    let has_exe = [
+        "gmod.exe",
+        "hl2.exe",
+        "gmod_x64.exe",
+        "gmod64.exe",
+        "gmod_x86.exe",
+        "garrysmod.exe",
+    ]
+    .iter()
+    .any(|name| path.join(name).is_file())
+        || path.join("bin").join("win64").join("gmod.exe").is_file()
+        || path.join("bin").join("win64").join("gmod_x64.exe").is_file();
+    if has_exe {
         fs::canonicalize(path)
             .ok()
             .map(|p| p.to_string_lossy().trim_start_matches(r"\\?\").to_string())

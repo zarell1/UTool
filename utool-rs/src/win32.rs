@@ -243,29 +243,39 @@ pub fn shell_open(target: &str, args: Option<&str>, dir: Option<&Path>) -> Resul
     Ok(())
 }
 
-pub fn list_processes_by_name(exe_name: &str) -> Vec<u32> {
-    let mut pids = Vec::new();
+pub fn list_all_processes() -> Vec<(u32, String)> {
+    let mut list = Vec::new();
     let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
     if snapshot == INVALID_HANDLE_VALUE {
-        return pids;
+        return list;
     }
     let mut entry: PROCESSENTRY32W = unsafe { std::mem::zeroed() };
     entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
-    let ok = unsafe { Process32FirstW(snapshot, &mut entry) };
-    if ok != 0 {
+    if unsafe { Process32FirstW(snapshot, &mut entry) } != 0 {
         loop {
             let name = from_wide_slice(&entry.szExeFile);
-            let stem = name.strip_suffix(".exe").unwrap_or(&name);
-            if name.eq_ignore_ascii_case(exe_name) || stem.eq_ignore_ascii_case(exe_name) {
-                pids.push(entry.th32ProcessID);
-            }
+            list.push((entry.th32ProcessID, name));
             if unsafe { Process32NextW(snapshot, &mut entry) } == 0 {
                 break;
             }
         }
     }
     unsafe { CloseHandle(snapshot) };
-    pids
+    list
+}
+
+pub fn list_processes_by_name(exe_name: &str) -> Vec<u32> {
+    list_all_processes()
+        .into_iter()
+        .filter_map(|(pid, name)| {
+            let stem = name.strip_suffix(".exe").unwrap_or(&name);
+            if name.eq_ignore_ascii_case(exe_name) || stem.eq_ignore_ascii_case(exe_name) {
+                Some(pid)
+            } else {
+                None
+            }
+        })
+        .collect()
 }
 
 pub fn get_process_exe_path(pid: u32) -> Option<String> {
@@ -357,7 +367,19 @@ fn try_is_process_elevated(process_handle: HANDLE) -> Option<bool> {
 }
 
 pub fn has_module_loaded(pid: u32, module_name: &str) -> bool {
-    let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, pid) };
+    const ERROR_BAD_LENGTH: u32 = 24;
+    let mut snapshot = INVALID_HANDLE_VALUE;
+    for attempt in 0..3 {
+        snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, pid) };
+        if snapshot != INVALID_HANDLE_VALUE {
+            break;
+        }
+        let err = unsafe { GetLastError() };
+        if err != ERROR_BAD_LENGTH || attempt == 2 {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
     if snapshot == INVALID_HANDLE_VALUE {
         return false;
     }

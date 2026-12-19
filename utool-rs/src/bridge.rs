@@ -1446,7 +1446,7 @@ fn write_runtime_assets(paths: &AppPaths) {
 
 fn cleanup_stale_sessions(paths: &AppPaths) {
     let Ok(entries) = fs::read_dir(&paths.bridge) else { return };
-    let active: HashSet<u32> = win32::list_processes_by_name("gmod").into_iter().collect();
+    let active: HashSet<u32> = crate::injector::find_all_gmod_pids().into_iter().collect();
     for entry in entries.flatten() {
         let p = entry.path();
         let Some(stem) = p.file_stem().and_then(|s| s.to_str()) else { continue };

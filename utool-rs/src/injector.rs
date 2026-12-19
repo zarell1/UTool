@@ -8,9 +8,9 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
 
-const NATIVE_DLL_FILE_NAME: &str = "bridge_injector_20261216_01.dll";
-const NATIVE_DLL_X86_FILE_NAME: &str = "bridge_injector_x86_20261216_01.dll";
-const NATIVE_HELPER_X86_FILE_NAME: &str = "injector_helper_x86_20261216_01.exe";
+const NATIVE_DLL_FILE_NAME: &str = "bridge_injector_20261219_01.dll";
+const NATIVE_DLL_X86_FILE_NAME: &str = "bridge_injector_x86_20261219_01.dll";
+const NATIVE_HELPER_X86_FILE_NAME: &str = "injector_helper_x86_20261219_01.exe";
 const CREATE_NO_WINDOW: u32 = 0x08000000;
 
 #[derive(Debug, Default)]
@@ -103,7 +103,7 @@ impl InjectorService {
     }
 
     pub fn find_gmod_processes(&self) -> Vec<u32> {
-        win32::list_processes_by_name("gmod")
+        find_all_gmod_pids()
             .into_iter()
             .filter(|&pid| win32::find_main_window(pid).is_some())
             .collect()
@@ -279,4 +279,85 @@ fn extract_asset(embedded: &[u8], destination: &Path) -> Result<(), String> {
         return Ok(());
     }
     crate::paths::write_atomic_bytes(destination, embedded)
+}
+
+fn is_excluded_helper_name(lower: &str) -> bool {
+    lower.contains("cef")
+        || lower.contains("awesomium")
+        || lower.contains("crash")
+        || lower.contains("gmad")
+        || lower.contains("gmpublish")
+        || lower.contains("srcds")
+        || lower.contains("utool")
+        || lower.contains("injector")
+        || lower.contains("steam")
+        || lower.contains("vconsole")
+}
+
+pub fn is_gmod_process_name(name: &str) -> bool {
+    let lower = name.trim().to_ascii_lowercase();
+    if !lower.ends_with(".exe") || is_excluded_helper_name(&lower) {
+        return false;
+    }
+    matches!(
+        lower.as_str(),
+        "gmod.exe" | "gmod_x64.exe" | "gmod64.exe" | "gmod_x86.exe" | "garrysmod.exe"
+    ) || lower.starts_with("gmod_")
+        || lower.starts_with("gmod64")
+}
+
+pub fn find_all_gmod_pids() -> Vec<u32> {
+    let mut pids = Vec::new();
+    for (pid, name) in win32::list_all_processes() {
+        let lower = name.trim().to_ascii_lowercase();
+        if is_excluded_helper_name(&lower) {
+            continue;
+        }
+        if is_gmod_process_name(&lower) {
+            pids.push(pid);
+            continue;
+        }
+        // Default branch GMod runs as 32-bit hl2.exe; also catch custom exe names inside GarrysMod folder.
+        if lower == "hl2.exe" {
+            if let Some(exe) = win32::get_process_exe_path(pid) {
+                if crate::game_locator::is_gmod_exe_path(&exe) {
+                    pids.push(pid);
+                }
+            }
+        }
+    }
+    pids
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recognizes_gmod_process_variants_and_rejects_helpers() {
+        for ok in [
+            "gmod.exe",
+            "GMOD.EXE",
+            "gmod_x64.exe",
+            "gmod64.exe",
+            "gmod_x86.exe",
+            "garrysmod.exe",
+            "gmod_win64.exe",
+        ] {
+            assert!(is_gmod_process_name(ok), "expected match for {ok}");
+        }
+        for bad in [
+            "gmod_cef.exe",
+            "awesomium_process.exe",
+            "crashhandler.exe",
+            "gmod_crashpad.exe",
+            "gmad.exe",
+            "gmpublish.exe",
+            "srcds.exe",
+            "hl2.exe",
+            "chrome.exe",
+        ] {
+            assert!(!is_gmod_process_name(bad), "expected reject for {bad}");
+        }
+    }
 }
