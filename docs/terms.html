@@ -4,145 +4,71 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Условия использования UTool</title>
-  <style>
-    :root {
-      color-scheme: dark;
-      --bg: #080809;
-      --surface: #111113;
-      --border: #242429;
-      --text: #ececef;
-      --muted: #9898a2;
-      --accent: #f4f4f6;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      min-height: 100vh;
-      background: var(--bg);
-      color: var(--text);
-      font: 15px/1.65 "Segoe UI", system-ui, -apple-system, sans-serif;
-      -webkit-font-smoothing: antialiased;
-    }
-    .wrap {
-      width: min(760px, calc(100% - 32px));
-      margin: 0 auto;
-      padding: 48px 0 64px;
-    }
-    header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 16px;
-      padding-bottom: 24px;
-      border-bottom: 1px solid var(--border);
-    }
-    .brand {
-      font-size: 19px;
-      font-weight: 700;
-      color: var(--accent);
-      text-decoration: none;
-    }
-    nav {
-      display: flex;
-      gap: 18px;
-      font-size: 14px;
-    }
-    nav a {
-      color: var(--muted);
-      text-decoration: none;
-    }
-    nav a:hover { color: var(--accent); }
-    main { padding-top: 32px; }
-    h1 {
-      margin: 0 0 8px;
-      font-size: clamp(24px, 3.6vw, 32px);
-      line-height: 1.2;
-      letter-spacing: -0.02em;
-    }
-    .updated {
-      margin: 0 0 28px;
-      color: var(--muted);
-      font-size: 13.5px;
-    }
-    section {
-      padding: 20px;
-      margin-bottom: 14px;
-      border-radius: 12px;
-      border: 1px solid var(--border);
-      background: var(--surface);
-    }
-    h2 {
-      margin: 0 0 10px;
-      font-size: 16px;
-      color: var(--accent);
-    }
-    p, li {
-      margin: 0 0 8px;
-      color: #cfcfd6;
-      font-size: 14px;
-    }
-    p:last-child, ul:last-child li:last-child { margin-bottom: 0; }
-    ul {
-      margin: 6px 0 0;
-      padding-left: 20px;
-    }
-    a { color: var(--accent); }
-    footer {
-      margin-top: 32px;
-      padding-top: 18px;
-      border-top: 1px solid var(--border);
-      color: var(--muted);
-      font-size: 13px;
-    }
-  </style>
+  <link rel="icon" href="./mark.svg">
+  <link rel="preload" href="./Manrope.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="./style.css">
+  <script defer src="./particles.js"></script>
+  <script defer src="./ascii.js"></script>
+  <script defer src="./glass.js"></script>
 </head>
-<body>
-  <div class="wrap">
-    <header>
-      <a class="brand" href="./index.html">UTool</a>
-      <nav aria-label="Навигация">
-        <a href="./index.html">Главная</a>
-        <a href="./privacy.html">Конфиденциальность</a>
-        <a href="https://github.com/zarell1/UTool">GitHub</a>
-      </nav>
-    </header>
-    <main>
-      <h1>Условия использования UTool</h1>
-      <p class="updated">Последнее обновление: 19 декабря 2026 года</p>
+<body id="top" class="legal">
+  <header class="wrap">
+    <a class="brand" href="./index.html"><img width="34" height="36" src="./mark.svg" alt="">UTool</a>
+    <div class="tools">
+      <a class="glass github" href="https://github.com/zarell1/UTool-Releases"><svg class="icon git" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="currentColor" stroke="none" d="M12 .7a11.6 11.6 0 0 0-3.66 22.61c.58.11.79-.25.79-.56v-2.16c-3.24.71-3.92-1.37-3.92-1.37-.53-1.35-1.3-1.71-1.3-1.71-1.06-.72.08-.71.08-.71 1.17.08 1.79 1.2 1.79 1.2 1.04 1.78 2.73 1.27 3.4.97.1-.75.4-1.27.74-1.56-2.58-.29-5.3-1.29-5.3-5.74 0-1.27.45-2.31 1.2-3.13-.12-.29-.52-1.47.12-3.08 0 0 .98-.31 3.2 1.19a11 11 0 0 1 5.83 0c2.22-1.5 3.2-1.19 3.2-1.19.64 1.61.24 2.79.12 3.08a4.49 4.49 0 0 1 1.2 3.13c0 4.46-2.72 5.44-5.31 5.73.42.36.79 1.07.79 2.16v3.19c0 .31.21.68.8.56A11.6 11.6 0 0 0 12 .7Z"/></svg>GitHub<svg class="icon up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></a>
+    </div>
+  </header>
+  <nav class="glass" aria-label="Документы">
+    <a href="./index.html">Главная</a>
+    <a href="./privacy.html" aria-label="Политика конфиденциальности">Политика</a>
+    <a href="#top" aria-current="page" aria-label="Условия использования">Условия</a>
+  </nav>
+  <main class="wrap">
+    <div class="document-title">
+      <div>
+        <h1>Условия использования</h1>
+        <p class="updated">Последнее обновление: 19 декабря 2026 года</p>
+      </div>
+      <div class="art" aria-hidden="true"><canvas id="ascii"></canvas></div>
+    </div>
 
-      <section>
-        <h2>1. Общие положения</h2>
-        <p>UTool распространяется как открытое программное обеспечение под лицензией MIT. Используя программу, вы соглашаетесь соблюдать настоящие условия и правила используемых сервисов (Google API и Steam / Garry's Mod).</p>
-      </section>
+    <section>
+      <h2><span>1</span> Общие положения</h2>
+      <p>UTool распространяется по <a href="./LICENSE.txt">лицензии MIT</a>. Используя программу, вы соглашаетесь соблюдать настоящие условия и правила используемых сервисов (Google API и Steam / Garry's Mod).</p>
+    </section>
 
-      <section>
-        <h2>2. Доступ к Google Таблицам</h2>
-        <p>Доступ к Google Sheets предоставляется вами добровольно при входе через Google OAuth. Вы несете ответственность за действия, выполняемые от имени вашего аккаунта, и за права доступа к выбранной таблице.</p>
-        <p>UTool не запрашивает и не сохраняет ваш пароль Google. Отозвать доступ можно в настройках аккаунта Google или кнопкой «Выйти» внутри программы.</p>
-      </section>
+    <section>
+      <h2><span>2</span> Доступ к Google Таблицам</h2>
+      <p>При входе через Google OAuth вы добровольно предоставляете UTool доступ к Google Таблицам. Вы отвечаете за действия от имени вашего аккаунта и за права доступа к таблице рейтинга.</p>
+      <p>UTool не запрашивает и не сохраняет ваш пароль Google. Кнопка «Выйти» удаляет локальную сессию. Чтобы отозвать разрешение, откройте <a href="https://myaccount.google.com/permissions">настройки аккаунта Google</a>.</p>
+    </section>
 
-      <section>
-        <h2>3. Допустимое использование</h2>
-        <ul>
-          <li>использовать программу только в рамках правил вашего игрового сообщества;</li>
-          <li>проверять изменения в таблице после автоматического заполнения;</li>
-          <li>не распространять измененные сборки под названием официального UTool.</li>
-        </ul>
-      </section>
+    <section>
+      <h2><span>3</span> Допустимое использование</h2>
+      <ul>
+        <li>Соблюдайте правила вашего игрового сообщества при работе с UTool.</li>
+        <li>Проверяйте изменения в таблице после автоматического заполнения.</li>
+        <li>Не выдавайте изменённые сборки за официальные версии UTool.</li>
+      </ul>
+    </section>
 
-      <section>
-        <h2>4. Ограничение ответственности</h2>
-        <p>Программа предоставляется «как есть» (AS IS) без каких-либо явных или подразумеваемых гарантий. Автор не несет ответственности за случайную потерю данных в таблице или сбои сторонних сервисов. Перед массовым изменением данных используйте встроенную историю откатов.</p>
-      </section>
+    <section>
+      <h2><span>4</span> Ограничение ответственности</h2>
+      <p>Программа предоставляется «как есть» (AS IS) без каких-либо явных или подразумеваемых гарантий. Автор не несет ответственности за случайную потерю данных в таблице или сбои сторонних сервисов.</p>
+      <p>При отмене заполнения UTool восстанавливает прежние значения часов и баллов. Записи в серверном журнале отчётов и недельные счётчики при этом сохраняются.</p>
+    </section>
 
-      <section>
-        <h2>5. Обратная связь</h2>
-        <p>Вопросы по условиям использования и безопасности можно направить через репозиторий <a href="https://github.com/zarell1/UTool/security/advisories">github.com/zarell1/UTool</a>.</p>
-      </section>
-    </main>
-    <footer>
-      <span>UTool, открытый исходный код (MIT)</span>
-    </footer>
-  </div>
+    <section>
+      <h2><span>5</span> Обратная связь</h2>
+      <p>По вопросам об условиях использования и безопасности обращайтесь к автору UTool, <a href="https://github.com/zarell1">zarell1 на GitHub</a>.</p>
+    </section>
+  </main>
+  <footer class="wrap">
+    <span>Copyright © 2026 zarell1</span>
+    <a href="./LICENSE.txt">Лицензия MIT</a>
+    <a href="./Manrope-OFL.txt">Шрифт Manrope (OFL)</a>
+    <a href="./privacy.html">Конфиденциальность</a>
+    <a aria-current="page" href="./terms.html">Условия использования</a>
+  </footer>
 </body>
 </html>
