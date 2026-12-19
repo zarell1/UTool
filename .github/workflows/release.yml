@@ -263,6 +263,17 @@ jobs:
           }
           python scripts/sign-manifest.py --manifest release/manifest.json
 
+      - name: Prepare and sign table-config.json
+        shell: pwsh
+        env:
+          SIGNING_PRIVATE_KEY: ${{ secrets.SIGNING_PRIVATE_KEY }}
+        run: |
+          if (-not (Test-Path config/table-config.json)) {
+            throw "config/table-config.json не найден"
+          }
+          Copy-Item config/table-config.json release/table-config.json -Force
+          python scripts/sign-manifest.py --manifest release/table-config.json
+
       - name: Upload release assets
         uses: softprops/action-gh-release@v2
         with:
@@ -273,5 +284,6 @@ jobs:
             release/UTool.exe
             release/MicrosoftEdgeWebView2RuntimeInstallerX64.exe
             release/manifest.json
+            release/table-config.json
           generate_release_notes: true
           tag_name: v${{ steps.ver.outputs.version }}

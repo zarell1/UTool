@@ -5,6 +5,7 @@ pub const MENU_BRIDGE_LUA: &str = include_str!("../../GeneralApp.Wpf/Assets/utoo
 pub const NATIVE_DLL_X64: &[u8] = include_bytes!("../../GeneralApp.Wpf/Assets/Native/bridge_injector.dll");
 pub const NATIVE_DLL_X86: &[u8] = include_bytes!("../../GeneralApp.Wpf/Assets/Native/bridge_injector_x86.dll");
 pub const NATIVE_HELPER_X86: &[u8] = include_bytes!("../../GeneralApp.Wpf/Assets/Native/injector_helper_x86.exe");
+pub const DEFAULT_TABLE_CONFIG: &str = include_str!("../../config/table-config.json");
 
 #[cfg(has_embedded_updater)]
 pub const UPDATER_EXE: Option<&[u8]> = Some(include_bytes!("../../GeneralApp.Wpf/Assets/Updater/updater.exe"));

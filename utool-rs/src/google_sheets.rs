@@ -1,3 +1,4 @@
+use crate::assets;
 use crate::paths::{self, AppPaths};
 use crate::win32;
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
@@ -143,6 +144,38 @@ pub struct GoogleSheetsService {
     http: Client,
     refresh_lock: AsyncMutex<()>,
     state: StdMutex<SheetsMutable>,
+}
+
+fn is_visual_config_empty(val: &Value) -> bool {
+    let Some(obj) = val.as_object() else { return true };
+    if let Some(sheets) = obj.get("sheets").and_then(|v| v.as_object()) {
+        for sheet in sheets.values() {
+            let Some(so) = sheet.as_object() else { continue };
+            for key in ["sources", "targets", "sections", "blocks"] {
+                if so.get(key).and_then(|v| v.as_array()).map_or(false, |a| !a.is_empty()) {
+                    return false;
+                }
+            }
+        }
+    }
+    for key in ["sections", "manualBlocks"] {
+        if obj.get(key).and_then(|v| v.as_array()).map_or(false, |a| !a.is_empty()) {
+            return false;
+        }
+    }
+    true
+}
+
+fn build_default_visual_config(sheet_id: &str) -> Value {
+    let mut cfg = serde_json::from_str::<Value>(assets::DEFAULT_TABLE_CONFIG)
+        .ok()
+        .filter(|v| v.is_object())
+        .unwrap_or_else(|| json!({ "sheets": {} }));
+    if let Some(obj) = cfg.as_object_mut() {
+        obj.remove("signature");
+        obj.insert("spreadsheetId".to_string(), Value::String(sheet_id.to_string()));
+    }
+    cfg
 }
 
 impl GoogleSheetsService {
@@ -700,24 +733,59 @@ impl GoogleSheetsService {
     pub fn get_table_visual_config(&self) -> Value {
         let path = self.paths.visual_config_file();
         let sheet_id = spreadsheet_id();
-        if !path.is_file() {
-            return json!({ "spreadsheetId": sheet_id, "sheets": {} });
+        let parsed = if path.is_file() {
+            fs::read_to_string(&path)
+                .ok()
+                .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
+                .filter(|v| v.is_object())
+        } else {
+            None
+        };
+
+        let mut cfg = match parsed {
+            Some(v) if !is_visual_config_empty(&v) => v,
+            _ => {
+                let default_cfg = build_default_visual_config(&sheet_id);
+                if !is_visual_config_empty(&default_cfg) {
+                    if let Ok(pretty) = serde_json::to_string_pretty(&default_cfg) {
+                        let _ = paths::write_atomic_str(&path, &pretty);
+                    }
+                }
+                default_cfg
+            }
+        };
+
+        if let Some(obj) = cfg.as_object_mut() {
+            let needs_sid = obj
+                .get("spreadsheetId")
+                .and_then(|v| v.as_str())
+                .map(|s| s.trim().is_empty())
+                .unwrap_or(true);
+            if needs_sid && !sheet_id.is_empty() {
+                obj.insert("spreadsheetId".to_string(), Value::String(sheet_id));
+            }
         }
-        fs::read_to_string(&path)
-            .ok()
-            .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
-            .filter(|v| v.is_object())
-            .unwrap_or_else(|| json!({ "spreadsheetId": sheet_id, "sheets": {} }))
+        cfg
     }
 
     pub fn save_table_visual_config(&self, config_json: &str) -> Result<Value, String> {
         if config_json.trim().is_empty() {
             return Err("Пустая конфигурация таблицы.".to_string());
         }
-        let parsed: Value = serde_json::from_str(config_json)
+        let mut parsed: Value = serde_json::from_str(config_json)
             .map_err(|e| format!("Некорректный формат конфигурации таблицы: {e}"))?;
-        if !parsed.is_object() {
+        let Some(obj) = parsed.as_object_mut() else {
             return Err("Некорректный формат конфигурации таблицы.".to_string());
+        };
+        obj.remove("signature");
+        let sheet_id = spreadsheet_id();
+        let needs_sid = obj
+            .get("spreadsheetId")
+            .and_then(|v| v.as_str())
+            .map(|s| s.trim().is_empty())
+            .unwrap_or(true);
+        if needs_sid && !sheet_id.is_empty() {
+            obj.insert("spreadsheetId".to_string(), Value::String(sheet_id));
         }
         let pretty = serde_json::to_string_pretty(&parsed)
             .map_err(|e| format!("Ошибка сериализации конфигурации: {e}"))?;

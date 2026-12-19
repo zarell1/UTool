@@ -48,6 +48,8 @@ namespace
     struct WindowSearch
     {
         DWORD pid = 0;
+        HWND valveHwnd = nullptr;
+        DWORD valveTid = 0;
         HWND visibleHwnd = nullptr;
         DWORD visibleTid = 0;
         HWND fallbackHwnd = nullptr;
@@ -61,11 +63,21 @@ namespace
         const DWORD tid = GetWindowThreadProcessId(hwnd, &windowPid);
         if (windowPid != search->pid || tid == 0) return TRUE;
 
-        if (IsWindowVisible(hwnd) && GetWindow(hwnd, GW_OWNER) == nullptr)
+        if (IsWindowVisible(hwnd))
         {
-            search->visibleHwnd = hwnd;
-            search->visibleTid = tid;
-            return FALSE;
+            wchar_t cls[64]{};
+            if (GetClassNameW(hwnd, cls, static_cast<int>(sizeof(cls) / sizeof(cls[0]))) > 0
+                && _wcsicmp(cls, L"Valve001") == 0)
+            {
+                search->valveHwnd = hwnd;
+                search->valveTid = tid;
+                return FALSE;
+            }
+            if (!search->visibleHwnd && GetWindow(hwnd, GW_OWNER) == nullptr)
+            {
+                search->visibleHwnd = hwnd;
+                search->visibleTid = tid;
+            }
         }
 
         if (!search->fallbackHwnd)
@@ -81,6 +93,12 @@ namespace
         WindowSearch search{};
         search.pid = pid;
         EnumWindows(&EnumWindowsProc, reinterpret_cast<LPARAM>(&search));
+        if (search.valveHwnd && search.valveTid)
+        {
+            outHwnd = search.valveHwnd;
+            outTid = search.valveTid;
+            return true;
+        }
         if (search.visibleHwnd && search.visibleTid)
         {
             outHwnd = search.visibleHwnd;

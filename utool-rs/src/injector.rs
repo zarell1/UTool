@@ -8,9 +8,9 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
 
-const NATIVE_DLL_FILE_NAME: &str = "bridge_injector_20261219_01.dll";
-const NATIVE_DLL_X86_FILE_NAME: &str = "bridge_injector_x86_20261219_01.dll";
-const NATIVE_HELPER_X86_FILE_NAME: &str = "injector_helper_x86_20261219_01.exe";
+const NATIVE_DLL_FILE_NAME: &str = "bridge_injector_20261219_02.dll";
+const NATIVE_DLL_X86_FILE_NAME: &str = "bridge_injector_x86_20261219_02.dll";
+const NATIVE_HELPER_X86_FILE_NAME: &str = "injector_helper_x86_20261219_02.exe";
 const CREATE_NO_WINDOW: u32 = 0x08000000;
 
 #[derive(Debug, Default)]
@@ -113,7 +113,19 @@ impl InjectorService {
         if win32::find_main_window(pid).is_none() {
             return false;
         }
-        win32::has_module_loaded(pid, "engine.dll") && win32::has_module_loaded(pid, "vstdlib.dll")
+        if !win32::has_module_loaded(pid, "engine.dll")
+            || !win32::has_module_loaded(pid, "vstdlib.dll")
+        {
+            return false;
+        }
+        if win32::has_module_loaded(pid, "lua_shared.dll")
+            || win32::has_module_loaded(pid, "menusystem.dll")
+        {
+            return true;
+        }
+        win32::get_process_exe_path(pid)
+            .map(|p| has_garrysmod_root_for_exe(Path::new(&p)))
+            .unwrap_or(false)
     }
 
     pub fn find_ready_gmod_process(&self) -> Option<u32> {
@@ -162,7 +174,10 @@ impl InjectorService {
         };
 
         let expected_module = if is_x86 { NATIVE_DLL_X86_FILE_NAME } else { NATIVE_DLL_FILE_NAME };
-        if win32::has_module_loaded(pid, expected_module) && session_file.is_file() {
+        if (win32::has_module_loaded(pid, expected_module)
+            || win32::has_module_prefix_loaded(pid, "bridge_injector"))
+            && session_file.is_file()
+        {
             result.ok = true;
             result.method = Some("already_loaded".to_string());
             return result;
@@ -294,6 +309,23 @@ fn is_excluded_helper_name(lower: &str) -> bool {
         || lower.contains("vconsole")
 }
 
+pub fn is_garrysmod_root(dir: &Path) -> bool {
+    let gm = dir.join("garrysmod");
+    gm.join("gameinfo.txt").is_file() || gm.join("lua").is_dir()
+}
+
+pub fn has_garrysmod_root_for_exe(exe_path: &Path) -> bool {
+    let mut current = exe_path.parent();
+    for _ in 0..=3 {
+        let Some(dir) = current else { break };
+        if is_garrysmod_root(dir) {
+            return true;
+        }
+        current = dir.parent();
+    }
+    false
+}
+
 pub fn is_gmod_process_name(name: &str) -> bool {
     let lower = name.trim().to_ascii_lowercase();
     if !lower.ends_with(".exe") || is_excluded_helper_name(&lower) {
@@ -307,26 +339,68 @@ pub fn is_gmod_process_name(name: &str) -> bool {
 }
 
 pub fn find_all_gmod_pids() -> Vec<u32> {
-    let mut pids = Vec::new();
-    for (pid, name) in win32::list_all_processes() {
+    use std::collections::{BTreeSet, HashMap};
+
+    let all_procs = win32::list_all_processes();
+    let names_by_pid: HashMap<u32, String> = all_procs
+        .iter()
+        .map(|(pid, name)| (*pid, name.trim().to_ascii_lowercase()))
+        .collect();
+
+    let mut accepted = BTreeSet::new();
+
+    // Signal 1: top-level Valve001 / "Garry's Mod" windows (matches any renamed .exe).
+    for pid in win32::find_source_engine_window_pids() {
+        let exe_path = win32::get_process_exe_path(pid);
+        let lower = names_by_pid
+            .get(&pid)
+            .cloned()
+            .or_else(|| {
+                exe_path.as_deref().and_then(|p| {
+                    Path::new(p)
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .map(|s| s.to_ascii_lowercase())
+                })
+            })
+            .unwrap_or_default();
+        if is_excluded_helper_name(&lower) {
+            continue;
+        }
+        if exe_path
+            .as_deref()
+            .map_or(false, |p| has_garrysmod_root_for_exe(Path::new(p)))
+            || win32::has_module_loaded(pid, "lua_shared.dll")
+            || win32::has_module_loaded(pid, "menusystem.dll")
+            || is_gmod_process_name(&lower)
+        {
+            accepted.insert(pid);
+        }
+    }
+
+    // Signal 2 & 3: scan all running processes by garrysmod root folder or known GMod exe names.
+    for (pid, name) in all_procs {
+        if accepted.contains(&pid) {
+            continue;
+        }
         let lower = name.trim().to_ascii_lowercase();
         if is_excluded_helper_name(&lower) {
             continue;
         }
         if is_gmod_process_name(&lower) {
-            pids.push(pid);
+            accepted.insert(pid);
             continue;
         }
-        // Default branch GMod runs as 32-bit hl2.exe; also catch custom exe names inside GarrysMod folder.
-        if lower == "hl2.exe" {
-            if let Some(exe) = win32::get_process_exe_path(pid) {
-                if crate::game_locator::is_gmod_exe_path(&exe) {
-                    pids.push(pid);
-                }
+        if let Some(exe) = win32::get_process_exe_path(pid) {
+            if has_garrysmod_root_for_exe(Path::new(&exe))
+                || (lower == "hl2.exe" && crate::game_locator::is_gmod_exe_path(&exe))
+            {
+                accepted.insert(pid);
             }
         }
     }
-    pids
+
+    accepted.into_iter().collect()
 }
 
 #[cfg(test)]
@@ -356,8 +430,24 @@ mod tests {
             "srcds.exe",
             "hl2.exe",
             "chrome.exe",
+            "utool.exe",
+            "steam.exe",
+            "vconsole2.exe",
         ] {
             assert!(!is_gmod_process_name(bad), "expected reject for {bad}");
         }
+    }
+
+    #[test]
+    fn detects_renamed_exe_inside_garrysmod_install() {
+        let base = std::env::temp_dir().join(format!("utool-gmroot-{}", uuid::Uuid::new_v4().simple()));
+        let gm = base.join("garrysmod");
+        std::fs::create_dir_all(gm.join("lua")).unwrap();
+        let renamed_root = base.join("custom_runner.exe");
+        let renamed_bin = base.join("bin").join("win64").join("anything.exe");
+        assert!(has_garrysmod_root_for_exe(&renamed_root));
+        assert!(has_garrysmod_root_for_exe(&renamed_bin));
+        assert!(!has_garrysmod_root_for_exe(Path::new(r"C:\Windows\System32\notepad.exe")));
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

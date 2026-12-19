@@ -42,9 +42,10 @@ use windows_sys::Win32::System::Threading::{
 };
 use windows_sys::Win32::UI::Shell::ShellExecuteW;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GW_OWNER, GetWindow, GetWindowThreadProcessId, IsWindowVisible, PostThreadMessageW,
-    SMTO_ABORTIFHUNG, SPI_GETWORKAREA, SW_SHOWNORMAL, SendMessageTimeoutW, SetWindowsHookExW,
-    SystemParametersInfoW, UnhookWindowsHookEx, WH_GETMESSAGE, WM_NULL,
+    EnumWindows, GW_OWNER, GetClassNameW, GetWindow, GetWindowTextW, GetWindowThreadProcessId,
+    IsWindowVisible, PostThreadMessageW, SMTO_ABORTIFHUNG, SPI_GETWORKAREA, SW_SHOWNORMAL,
+    SendMessageTimeoutW, SetWindowsHookExW, SystemParametersInfoW, UnhookWindowsHookEx,
+    WH_GETMESSAGE, WM_NULL,
 };
 
 const CF_UNICODETEXT: u32 = 13;
@@ -367,6 +368,18 @@ fn try_is_process_elevated(process_handle: HANDLE) -> Option<bool> {
 }
 
 pub fn has_module_loaded(pid: u32, module_name: &str) -> bool {
+    has_module_matching(pid, |name| name.eq_ignore_ascii_case(module_name))
+}
+
+pub fn has_module_prefix_loaded(pid: u32, prefix: &str) -> bool {
+    let prefix_lower = prefix.to_ascii_lowercase();
+    has_module_matching(pid, |name| name.to_ascii_lowercase().starts_with(&prefix_lower))
+}
+
+fn has_module_matching<F>(pid: u32, mut predicate: F) -> bool
+where
+    F: FnMut(&str) -> bool,
+{
     const ERROR_BAD_LENGTH: u32 = 24;
     let mut snapshot = INVALID_HANDLE_VALUE;
     for attempt in 0..3 {
@@ -389,7 +402,7 @@ pub fn has_module_loaded(pid: u32, module_name: &str) -> bool {
     if unsafe { Module32FirstW(snapshot, &mut entry) } != 0 {
         loop {
             let name = from_wide_slice(&entry.szModule);
-            if name.eq_ignore_ascii_case(module_name) {
+            if predicate(&name) {
                 found = true;
                 break;
             }
@@ -402,8 +415,62 @@ pub fn has_module_loaded(pid: u32, module_name: &str) -> bool {
     found
 }
 
+fn get_window_class_name(hwnd: HWND) -> String {
+    let mut buf = [0u16; 128];
+    let len = unsafe { GetClassNameW(hwnd, buf.as_mut_ptr(), buf.len() as i32) };
+    if len <= 0 {
+        return String::new();
+    }
+    String::from_utf16_lossy(&buf[..len as usize])
+}
+
+fn get_window_title(hwnd: HWND) -> String {
+    let mut buf = [0u16; 256];
+    let len = unsafe { GetWindowTextW(hwnd, buf.as_mut_ptr(), buf.len() as i32) };
+    if len <= 0 {
+        return String::new();
+    }
+    String::from_utf16_lossy(&buf[..len as usize])
+}
+
+struct SourceWindowSearch {
+    pids: Vec<u32>,
+}
+
+unsafe extern "system" fn enum_source_windows_cb(hwnd: HWND, lparam: LPARAM) -> i32 {
+    let state = &mut *(lparam as *mut SourceWindowSearch);
+    let cls = get_window_class_name(hwnd);
+    let is_valve = cls.eq_ignore_ascii_case("Valve001");
+    let is_gmod_title = if is_valve {
+        false
+    } else {
+        get_window_title(hwnd).to_ascii_lowercase().contains("garry's mod")
+    };
+    if is_valve || is_gmod_title {
+        let mut win_pid: u32 = 0;
+        unsafe { GetWindowThreadProcessId(hwnd, &mut win_pid) };
+        if win_pid != 0 && !state.pids.contains(&win_pid) {
+            state.pids.push(win_pid);
+        }
+    }
+    1
+}
+
+pub fn find_source_engine_window_pids() -> Vec<u32> {
+    let mut state = SourceWindowSearch { pids: Vec::new() };
+    unsafe {
+        EnumWindows(
+            Some(enum_source_windows_cb),
+            &mut state as *mut SourceWindowSearch as LPARAM,
+        );
+    }
+    state.pids
+}
+
 struct FindWindowState {
     pid: u32,
+    valve_hwnd: HWND,
+    valve_tid: u32,
     visible_hwnd: HWND,
     visible_tid: u32,
     fallback_hwnd: HWND,
@@ -417,10 +484,16 @@ unsafe extern "system" fn enum_windows_cb(hwnd: HWND, lparam: LPARAM) -> i32 {
     if win_pid != state.pid || tid == 0 {
         return 1;
     }
-    if IsWindowVisible(hwnd) != 0 && GetWindow(hwnd, GW_OWNER).is_null() {
-        state.visible_hwnd = hwnd;
-        state.visible_tid = tid;
-        return 0;
+    if IsWindowVisible(hwnd) != 0 {
+        if get_window_class_name(hwnd).eq_ignore_ascii_case("Valve001") {
+            state.valve_hwnd = hwnd;
+            state.valve_tid = tid;
+            return 0;
+        }
+        if state.visible_hwnd.is_null() && GetWindow(hwnd, GW_OWNER).is_null() {
+            state.visible_hwnd = hwnd;
+            state.visible_tid = tid;
+        }
     }
     if state.fallback_hwnd.is_null() {
         state.fallback_hwnd = hwnd;
@@ -432,6 +505,8 @@ unsafe extern "system" fn enum_windows_cb(hwnd: HWND, lparam: LPARAM) -> i32 {
 pub fn find_main_window(pid: u32) -> Option<(isize, u32)> {
     let mut state = FindWindowState {
         pid,
+        valve_hwnd: ptr::null_mut(),
+        valve_tid: 0,
         visible_hwnd: ptr::null_mut(),
         visible_tid: 0,
         fallback_hwnd: ptr::null_mut(),
@@ -439,6 +514,9 @@ pub fn find_main_window(pid: u32) -> Option<(isize, u32)> {
     };
     unsafe {
         EnumWindows(Some(enum_windows_cb), &mut state as *mut FindWindowState as LPARAM);
+    }
+    if !state.valve_hwnd.is_null() && state.valve_tid != 0 {
+        return Some((state.valve_hwnd as isize, state.valve_tid));
     }
     if !state.visible_hwnd.is_null() && state.visible_tid != 0 {
         return Some((state.visible_hwnd as isize, state.visible_tid));

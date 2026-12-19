@@ -675,13 +675,8 @@ impl ConfigUpdateService {
         out.insert("configVersion".into(), Value::String(now_utc.format("%Y.%m.%d-%H%M").to_string()));
         out.insert("updatedAt".into(), Value::String(now_utc.format("%Y-%m-%dT%H:%M:%SZ").to_string()));
 
-        let sid = local_doc
-            .as_ref()
-            .and_then(|v| v.get("spreadsheetId"))
-            .and_then(|v| v.as_str())
-            .map(str::trim)
-            .unwrap_or("");
-        out.insert("spreadsheetId".into(), Value::String(sid.to_string()));
+        // Always leave spreadsheetId empty in exportable public configs.
+        out.insert("spreadsheetId".into(), Value::String(String::new()));
 
         let sheets = local_doc
             .as_ref()
@@ -741,6 +736,33 @@ impl ConfigUpdateService {
                 state: "up_to_date".to_string(),
             };
             return Ok(guard.status.clone());
+        }
+
+        // First launch / empty local config: auto-apply remote config without extra prompt.
+        if local_hash == empty_config_fingerprint() && !self.use_custom_config_path {
+            if self.google.save_table_visual_config(&clean_json).is_ok() {
+                let mut disk_state = self.load_state();
+                disk_state.last_applied_hash = Some(remote_hash.clone());
+                disk_state.last_applied_at_utc = Some(Utc::now());
+                self.save_state(&disk_state);
+
+                let mut guard = self.inner.lock().unwrap();
+                guard.pending_remote_json = None;
+                guard.pending_remote_hash = None;
+                guard.status = ConfigUpdateStatus {
+                    available: false,
+                    should_notify: false,
+                    dismissed: false,
+                    local_hash: remote_hash.clone(),
+                    remote_hash: Some(remote_hash),
+                    remote_version,
+                    remote_note,
+                    remote_updated_at,
+                    changed_sheets: Vec::new(),
+                    state: "up_to_date".to_string(),
+                };
+                return Ok(guard.status.clone());
+            }
         }
 
         let changed_sheets = build_changed_sheets(local_val.as_ref(), &remote_val);
@@ -890,12 +912,7 @@ pub fn compute_sections_fingerprint(root: &Value) -> String {
         return empty_config_fingerprint();
     };
     let mut out = Map::new();
-    if let Some(sid) = obj.get("spreadsheetId").and_then(|v| v.as_str()).map(str::trim) {
-        if !sid.is_empty() {
-            out.insert("spreadsheetId".into(), Value::String(sid.to_string()));
-        }
-    }
-
+    // Intentionally exclude spreadsheetId so public table-config.json matches local configs.
     let mut sheets_out = Map::new();
     if let Some(sheets_obj) = obj.get("sheets").and_then(|v| v.as_object()) {
         let mut names: Vec<&String> = sheets_obj
@@ -1084,7 +1101,7 @@ pub fn run_config_update_self_test() -> Result<(), String> {
         let same_remote = r#"{
           "configVersion": "2026.12.18-2000",
           "updatedAt": "2026-12-18T17:00:00Z",
-          "spreadsheetId": "sheet-1",
+          "spreadsheetId": "",
           "sheets": {
             "Рейтинг": {
               "sources": [{"cell": "n8", "kind": "hours"}, {"cell": "n7", "kind": "points"}],
@@ -1095,6 +1112,27 @@ pub fn run_config_update_self_test() -> Result<(), String> {
         let same_res = svc.evaluate_remote_config(same_remote, false)?;
         if same_res.available || same_res.should_notify {
             return Err("ConfigSelfTest failed: equivalent sections triggered update.".to_string());
+        }
+
+        let embedded: Value = serde_json::from_str(assets::DEFAULT_TABLE_CONFIG)
+            .map_err(|e| format!("Embedded table-config.json invalid: {e}"))?;
+        if embedded.get("spreadsheetId").and_then(|v| v.as_str()).unwrap_or("") != "" {
+            return Err("ConfigSelfTest failed: embedded table-config.json must keep spreadsheetId empty.".to_string());
+        }
+        let rating_sources = embedded
+            .pointer("/sheets/Рейтинг/sources")
+            .and_then(|v| v.as_array())
+            .map(|a| a.len())
+            .unwrap_or(0);
+        let rating_targets = embedded
+            .pointer("/sheets/Рейтинг/targets")
+            .and_then(|v| v.as_array())
+            .map(|a| a.len())
+            .unwrap_or(0);
+        if rating_sources != 83 || rating_targets != 83 {
+            return Err(format!(
+                "ConfigSelfTest failed: embedded Рейтинг expected 83/83, got {rating_sources}/{rating_targets}."
+            ));
         }
 
         let changed_remote = r#"{
@@ -1159,4 +1197,43 @@ pub fn run_config_update_self_test() -> Result<(), String> {
     })();
     let _ = fs::remove_dir_all(&temp_root);
     res
+}
+
+#[cfg(test)]
+mod config_sync_tests {
+    use super::*;
+
+    #[test]
+    fn fingerprint_ignores_spreadsheet_id() {
+        let a = json!({
+            "spreadsheetId": "",
+            "sheets": {
+                "Рейтинг": {
+                    "sources": [{"cell": "N7", "kind": "points"}],
+                    "targets": [{"cell": "O7", "kind": "points"}]
+                }
+            }
+        });
+        let b = json!({
+            "spreadsheetId": "1AbCdEfGhIjKlMnOpQrStUvWxYz",
+            "sheets": {
+                "Рейтинг": {
+                    "sources": [{"cell": "n7", "kind": "points"}],
+                    "targets": [{"cell": "o7", "kind": "points"}]
+                }
+            }
+        });
+        assert_eq!(compute_sections_fingerprint(&a), compute_sections_fingerprint(&b));
+    }
+
+    #[test]
+    fn embedded_default_config_is_sanitized_and_complete() {
+        let doc: Value = serde_json::from_str(assets::DEFAULT_TABLE_CONFIG).unwrap();
+        assert_eq!(doc.get("spreadsheetId").and_then(|v| v.as_str()), Some(""));
+        assert!(doc.get("signature").is_none());
+        let src_len = doc.pointer("/sheets/Рейтинг/sources").and_then(|v| v.as_array()).unwrap().len();
+        let dst_len = doc.pointer("/sheets/Рейтинг/targets").and_then(|v| v.as_array()).unwrap().len();
+        assert_eq!(src_len, 83);
+        assert_eq!(dst_len, 83);
+    }
 }

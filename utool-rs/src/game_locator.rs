@@ -150,9 +150,11 @@ fn find_parent_install(start: &Path) -> Option<String> {
 }
 
 fn validate_gmod_path(path: &Path) -> Option<String> {
-    if !path.join("garrysmod").is_dir() {
+    let gm = path.join("garrysmod");
+    if !gm.is_dir() {
         return None;
     }
+    let has_marker = gm.join("gameinfo.txt").is_file() || gm.join("lua").is_dir();
     let has_exe = [
         "gmod.exe",
         "hl2.exe",
@@ -165,7 +167,7 @@ fn validate_gmod_path(path: &Path) -> Option<String> {
     .any(|name| path.join(name).is_file())
         || path.join("bin").join("win64").join("gmod.exe").is_file()
         || path.join("bin").join("win64").join("gmod_x64.exe").is_file();
-    if has_exe {
+    if has_exe || has_marker {
         fs::canonicalize(path)
             .ok()
             .map(|p| p.to_string_lossy().trim_start_matches(r"\\?\").to_string())

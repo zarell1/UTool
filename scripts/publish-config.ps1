@@ -35,9 +35,7 @@ $ordered = [ordered]@{
 if (-not [string]::IsNullOrWhiteSpace($Note)) {
     $ordered["note"] = $Note.Trim()
 }
-if ($parsed.ContainsKey("spreadsheetId")) {
-    $ordered["spreadsheetId"] = [string]$parsed["spreadsheetId"]
-}
+$ordered["spreadsheetId"] = ""
 if ($parsed.ContainsKey("sheets")) {
     $ordered["sheets"] = $parsed["sheets"]
 }

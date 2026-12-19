@@ -1,0 +1,71 @@
+name: Publish Table Config
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'config/table-config.json'
+  workflow_dispatch:
+
+jobs:
+  publish-config:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install cryptography
+        run: python -m pip install --upgrade pip cryptography
+
+      - name: Validate sanitized config
+        run: |
+          python -c "
+          import json, pathlib
+          p = pathlib.Path('config/table-config.json')
+          data = json.loads(p.read_text(encoding='utf-8'))
+          assert isinstance(data, dict)
+          assert data.get('spreadsheetId', '') == '', 'spreadsheetId must be empty in public config/table-config.json'
+          assert isinstance(data.get('sheets'), dict) and len(data['sheets']) > 0, 'sheets must be non-empty'
+          print('Validated config/table-config.json:', data.get('configVersion'))
+          "
+
+      - name: Sign table-config.json
+        env:
+          SIGNING_PRIVATE_KEY: ${{ secrets.SIGNING_PRIVATE_KEY }}
+        run: |
+          if [ -z "$SIGNING_PRIVATE_KEY" ]; then
+            echo "SIGNING_PRIVATE_KEY secret is missing"
+            exit 1
+          fi
+          mkdir -p release
+          cp config/table-config.json release/table-config.json
+          python scripts/sign-manifest.py --manifest release/table-config.json
+
+      - name: Push signed table-config.json to UTool-Releases
+        env:
+          RELEASE_REPO_TOKEN: ${{ secrets.RELEASE_REPO_TOKEN }}
+        run: |
+          if [ -z "$RELEASE_REPO_TOKEN" ]; then
+            echo "RELEASE_REPO_TOKEN secret is missing"
+            exit 1
+          fi
+          git clone --depth 1 --branch main "https://x-access-token:${RELEASE_REPO_TOKEN}@github.com/zarell1/UTool-Releases.git" releases-repo
+          cp release/table-config.json releases-repo/table-config.json
+          cd releases-repo
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git diff --quiet -- table-config.json && [ -z "$(git ls-files --others --exclude-standard table-config.json)" ]; then
+            echo "table-config.json unchanged"
+            exit 0
+          fi
+          git add table-config.json
+          git commit -m "Update config"
+          git push origin main

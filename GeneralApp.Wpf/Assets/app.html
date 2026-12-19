@@ -3753,6 +3753,10 @@
     let feedScrollbarThumbNode = null;
     let feedScrollRegionNode = null;
     let forceNextFeedScroll = false;
+    let feedStickToBottom = true;
+    let feedProgrammaticScroll = false;
+    let feedBottomRaf = 0;
+    let isSendingCommand = false;
     let clearFeedTooltipTimer = 0;
     let hasFeedItems = false;
     let feedMode = 'console';
@@ -3952,10 +3956,12 @@
       }
 
       const maxScroll = Math.max(0, viewport.scrollHeight - viewport.clientHeight);
+      feedProgrammaticScroll = true;
       feedScrollTarget = maxScroll;
       feedScrollFrom = maxScroll;
       viewport.scrollTop = maxScroll;
       updateFeedScrollbar();
+      queueMicrotask(() => { feedProgrammaticScroll = false; });
     }
 
     function forceFeedToBottom() {
@@ -3975,8 +3981,17 @@
       feedScrollbarThumbNode = thumb;
       feedScrollRegionNode = region;
 
+      viewport.addEventListener('wheel', (event) => {
+        if (event.deltaY < 0) {
+          feedStickToBottom = false;
+        }
+      }, { passive: true });
+
       viewport.addEventListener('scroll', () => {
         feedScrollTarget = viewport.scrollTop;
+        if (!feedProgrammaticScroll) {
+          feedStickToBottom = isFeedAtBottom(36);
+        }
         if (!feedScrollbarRaf) {
           feedScrollbarRaf = window.requestAnimationFrame(() => {
             feedScrollbarRaf = 0;
@@ -4005,6 +4020,7 @@
       lastFeedSignature = '';
       lastFeedMaxId = 0;
       feedRenderInitialized = false;
+      feedStickToBottom = true;
       forceNextFeedScroll = true;
       renderFeed(latestFeedItems);
     }
@@ -4035,7 +4051,10 @@
         return;
       }
 
-      const shouldScrollToBottom = forceNextFeedScroll || isFeedAtBottom();
+      const shouldScrollToBottom = forceNextFeedScroll || feedStickToBottom;
+      if (forceNextFeedScroll) {
+        feedStickToBottom = true;
+      }
       forceNextFeedScroll = false;
       const canAppendTail = feedRenderInitialized
         && lastFeedMode === feedMode
@@ -4095,8 +4114,20 @@
         }
         if (added > 0) {
           list.appendChild(fragment);
-          while (list.children.length > MAX_UI_FEED_ITEMS) {
-            list.firstElementChild?.remove();
+          if (list.children.length > MAX_UI_FEED_ITEMS) {
+            const heightBeforeTrim = feedViewportNode ? feedViewportNode.scrollHeight : 0;
+            while (list.children.length > MAX_UI_FEED_ITEMS) {
+              list.firstElementChild?.remove();
+            }
+            if (!shouldScrollToBottom && feedViewportNode) {
+              const trimmed = Math.max(0, heightBeforeTrim - feedViewportNode.scrollHeight);
+              if (trimmed > 0) {
+                feedProgrammaticScroll = true;
+                feedViewportNode.scrollTop = Math.max(0, feedViewportNode.scrollTop - trimmed);
+                feedScrollTarget = feedViewportNode.scrollTop;
+                queueMicrotask(() => { feedProgrammaticScroll = false; });
+              }
+            }
           }
         }
       } else {
@@ -4110,28 +4141,64 @@
       lastFeedMaxId = items.reduce((maxId, item) => Math.max(maxId, Number(item.id || 0)), previousMaxId);
       feedRenderInitialized = true;
       scheduleFindRefresh();
-      requestAnimationFrame(() => {
-        syncFeedMetrics();
-        if (shouldScrollToBottom) {
-          scrollFeedToBottom();
+      if (shouldScrollToBottom) {
+        // Snap synchronously so rapid bursts inside a single frame never detach the bottom lock.
+        scrollFeedToBottom();
+        if (!feedBottomRaf) {
+          feedBottomRaf = requestAnimationFrame(() => {
+            feedBottomRaf = 0;
+            if (feedStickToBottom) {
+              scrollFeedToBottom();
+            } else {
+              syncFeedMetrics();
+            }
+          });
         }
-      });
+      } else {
+        updateFeedScrollbar();
+      }
     }
 
     let lastPushAt = 0;
+
+    function dedupeFeedItems(items) {
+      const seen = new Set();
+      const out = [];
+      for (const item of items) {
+        const id = Number(item?.id || 0);
+        if (id > 0) {
+          if (seen.has(id)) continue;
+          seen.add(id);
+        }
+        out.push(item);
+      }
+      return out;
+    }
 
     function applyFeedPayload(payload) {
       if (!payload) return;
       const incoming = Array.isArray(payload.items) ? payload.items : [];
       if (payload.incremental) {
         if (!incoming.length) return;
-        const merged = latestFeedItems.concat(incoming);
+        const existingIds = new Set(
+          latestFeedItems.map((item) => Number(item?.id || 0)).filter((id) => id > 0)
+        );
+        const fresh = [];
+        for (const item of incoming) {
+          const id = Number(item?.id || 0);
+          if (id > 0 && existingIds.has(id)) continue;
+          if (id > 0) existingIds.add(id);
+          fresh.push(item);
+        }
+        const fallbackLast = Number(incoming[incoming.length - 1]?.id || lastFetchedFeedId);
+        lastFetchedFeedId = Math.max(lastFetchedFeedId, Number(payload.lastId || fallbackLast));
+        if (!fresh.length) return;
+        const merged = latestFeedItems.concat(fresh);
         latestFeedItems = merged.length > MAX_UI_FEED_ITEMS ? merged.slice(-MAX_UI_FEED_ITEMS) : merged;
-        const fallbackLast = Number(incoming[incoming.length - 1].id || lastFetchedFeedId);
-        lastFetchedFeedId = Number(payload.lastId || fallbackLast);
         renderFeed(latestFeedItems);
       } else {
-        latestFeedItems = incoming.length > MAX_UI_FEED_ITEMS ? incoming.slice(-MAX_UI_FEED_ITEMS) : incoming;
+        const deduped = dedupeFeedItems(incoming);
+        latestFeedItems = deduped.length > MAX_UI_FEED_ITEMS ? deduped.slice(-MAX_UI_FEED_ITEMS) : deduped;
         const fallbackLast = latestFeedItems.length ? Number(latestFeedItems[latestFeedItems.length - 1].id || 0) : 0;
         lastFetchedFeedId = Number(payload.lastId ?? fallbackLast);
         renderFeed(latestFeedItems);
@@ -4638,6 +4705,7 @@
         lastFeedMaxId = 0;
         lastFetchedFeedId = 0;
         feedRenderInitialized = false;
+        feedStickToBottom = true;
         renderFeed([]);
         syncFeedMetrics();
       } catch (error) {
@@ -4664,6 +4732,9 @@
     }
 
     async function sendCommand() {
+      if (isSendingCommand) {
+        return;
+      }
       const input = document.getElementById('command');
       const command = input.value.trim();
       if (!command) {
@@ -4671,6 +4742,7 @@
         return;
       }
 
+      isSendingCommand = true;
       try {
         const result = await window.utool.api.send_command(command);
         animateSend(result.ok);
@@ -4678,6 +4750,7 @@
         if (result.ok) {
           input.value = '';
           autoResizeCommand();
+          feedStickToBottom = true;
           forceNextFeedScroll = true;
           forceFeedToBottom();
           input.focus();
@@ -4686,6 +4759,8 @@
       } catch (error) {
         animateSend(false);
         setStatus(`Ошибка отправки: ${error}`, 'error');
+      } finally {
+        isSendingCommand = false;
       }
     }
 
@@ -4933,8 +5008,11 @@
       const body = document.createElement('b');
       body.textContent = `>_ : ${text}`;
       line.append(time, body);
+      const wasAtBottom = (consoleNode.scrollHeight - consoleNode.clientHeight - consoleNode.scrollTop) <= 32;
       consoleNode.append(line);
-      consoleNode.scrollTop = consoleNode.scrollHeight;
+      if (wasAtBottom) {
+        consoleNode.scrollTop = consoleNode.scrollHeight;
+      }
       scheduleFindRefresh();
     }
 

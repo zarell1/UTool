@@ -150,6 +150,11 @@ namespace
     SRWLOCK g_consoleDisplayFileLock = SRWLOCK_INIT;
     std::atomic<bool> g_consoleDisplayInstallAttempted{ false };
     std::atomic<bool> g_consoleDisplayRegistered{ false };
+    ULONGLONG g_lastConsoleHookAttemptMs = 0;
+    using SpewOutputFn = int (__cdecl*)(int spewType, const char* pMsg);
+    SpewOutputFn g_originalSpewOutputFunc = nullptr;
+    std::atomic<bool> g_spewHookInstalled{ false };
+    HANDLE g_instanceMutex = nullptr;
     NativeConsoleDisplay g_consoleDisplay;
     NativeLoggingListener g_nativeLoggingListener;
     bool g_nativeLoggingListenerInstalled = false;
@@ -298,20 +303,12 @@ namespace
         return std::wstring(value.begin(), value.end());
     }
 
+    void WriteConsoleDisplayText(const char* message) noexcept;
+
     void NativeLoggingListener::Log(const void*, const char* message)
     {
-        if (!message || !*message || g_nativeConsoleFile.empty()) return;
-        AcquireSRWLockExclusive(&g_nativeConsoleFileLock);
-        HANDLE file = CreateFileW(g_nativeConsoleFile.c_str(), FILE_APPEND_DATA,
-            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_ALWAYS,
-            FILE_ATTRIBUTE_NORMAL, nullptr);
-        if (file != INVALID_HANDLE_VALUE)
-        {
-            DWORD written = 0;
-            WriteFile(file, message, static_cast<DWORD>(strlen(message)), &written, nullptr);
-            CloseHandle(file);
-        }
-        ReleaseSRWLockExclusive(&g_nativeConsoleFileLock);
+        if (!message || !*message) return;
+        WriteConsoleDisplayText(message);
     }
 
     void WriteConsoleDisplayText(const char* message) noexcept
@@ -348,10 +345,21 @@ namespace
 
     bool PrepareConsoleDisplayCapture()
     {
+        if (g_consoleDisplayFile.load(std::memory_order_acquire) != INVALID_HANDLE_VALUE)
+        {
+            return true;
+        }
+        AcquireSRWLockExclusive(&g_consoleDisplayFileLock);
+        if (g_consoleDisplayFile.load(std::memory_order_acquire) != INVALID_HANDLE_VALUE)
+        {
+            ReleaseSRWLockExclusive(&g_consoleDisplayFileLock);
+            return true;
+        }
         const std::wstring path = NativeDataPath(L"console_native_v2.log");
         if (path.empty())
         {
-            LogToFile(L"[console] ICvar display capture path unavailable");
+            ReleaseSRWLockExclusive(&g_consoleDisplayFileLock);
+            LogToFile(L"[console] display capture path unavailable");
             return false;
         }
         HANDLE file = CreateFileW(path.c_str(), FILE_APPEND_DATA,
@@ -359,32 +367,75 @@ namespace
             FILE_ATTRIBUTE_NORMAL, nullptr);
         if (file == INVALID_HANDLE_VALUE)
         {
-            LogToFile(L"[console] ICvar display capture file could not be opened");
+            ReleaseSRWLockExclusive(&g_consoleDisplayFileLock);
+            LogToFile(L"[console] display capture file could not be opened");
             return false;
         }
         g_consoleDisplayFile.store(file, std::memory_order_release);
-        LogToFile(L"[console] ICvar display capture file ready");
+        ReleaseSRWLockExclusive(&g_consoleDisplayFileLock);
+        LogToFile(L"[console] display capture file ready");
         return true;
     }
 
-    bool InstallNativeConsoleDisplayCallback()
+    int __cdecl UToolSpewOutputFunc(int spewType, const char* pMsg)
     {
-        if (g_consoleDisplayRegistered.load(std::memory_order_acquire)) return true;
-        if (g_consoleDisplayInstallAttempted.load(std::memory_order_acquire)) return false;
-        if (g_consoleDisplayInstallAttempted.exchange(true, std::memory_order_acq_rel)) return false;
+        WriteConsoleDisplayText(pMsg);
+        if (g_originalSpewOutputFunc && g_originalSpewOutputFunc != &UToolSpewOutputFunc)
+        {
+            return g_originalSpewOutputFunc(spewType, pMsg);
+        }
+        return 1; // SPEW_CONTINUE
+    }
+
+    bool InstallSpewOutputHook()
+    {
+        if (g_spewHookInstalled.load(std::memory_order_acquire)) return true;
+        HMODULE tier0 = GetModuleHandleW(L"tier0.dll");
+        if (!tier0) return false;
+        using GetSpewOutputFn = SpewOutputFn (__cdecl*)();
+        using SetSpewOutputFn = void (__cdecl*)(SpewOutputFn);
+        auto getFn = reinterpret_cast<GetSpewOutputFn>(GetProcAddress(tier0, "GetSpewOutputFunc"));
+        auto setFn = reinterpret_cast<SetSpewOutputFn>(GetProcAddress(tier0, "SpewOutputFunc"));
+        if (!getFn || !setFn) return false;
+        SpewOutputFn current = getFn();
+        if (current == &UToolSpewOutputFunc)
+        {
+            g_spewHookInstalled.store(true, std::memory_order_release);
+            return true;
+        }
+        if (!PrepareConsoleDisplayCapture()) return false;
+        g_originalSpewOutputFunc = current;
+        setFn(&UToolSpewOutputFunc);
+        g_spewHookInstalled.store(true, std::memory_order_release);
+        LogToFile(L"[console] output hook ready; tier0 SpewOutputFunc chain ready");
+        return true;
+    }
+
+    bool InstallLoggingSystemListener()
+    {
+        if (g_nativeLoggingListenerInstalled) return true;
+        HMODULE tier0 = GetModuleHandleW(L"tier0.dll");
+        if (!tier0) return false;
+        using RegisterLoggingListenerFn = void (*)(NativeLoggingListener*);
+        auto registerListener = reinterpret_cast<RegisterLoggingListenerFn>(
+            GetProcAddress(tier0, "LoggingSystem_RegisterLoggingListener"));
+        if (!registerListener) return false;
+        if (!PrepareConsoleDisplayCapture()) return false;
+        registerListener(&g_nativeLoggingListener);
+        g_nativeLoggingListenerInstalled = true;
+        LogToFile(L"[console] output hook ready; tier0 LoggingSystem listener ready");
+        return true;
+    }
+
+    bool InstallICvarDisplayCallback()
+    {
         using CreateInterfaceFn = void* (*)(const char*, int*);
         using InstallDisplayFn = void (UTOOL_THISCALL*)(void*, IConsoleDisplayFunc*);
         HMODULE vstdlib = GetModuleHandleW(L"vstdlib.dll");
         auto factory = vstdlib
             ? reinterpret_cast<CreateInterfaceFn>(GetProcAddress(vstdlib, "CreateInterface"))
             : nullptr;
-        int interfaceStatus = -1;
-        void* cvar = factory ? factory("VEngineCvar007", &interfaceStatus) : nullptr;
-        if (!cvar)
-        {
-            LogToFile(L"[console] ICvar VEngineCvar007 was unavailable; using -condebug fallback");
-            return false;
-        }
+        if (!factory) return false;
 
         std::wstring vstdlibPath;
         std::string vstdlibSha256;
@@ -393,33 +444,73 @@ namespace
             LogToFile(L"[console] vstdlib.dll sha256=" + WidenAscii(vstdlibSha256));
         }
 
-        auto** table = *reinterpret_cast<void***>(cvar);
-        // In VEngineCvar007, slots 23-24 install/remove IConsoleDisplayFunc objects.
-        constexpr size_t kInstallConsoleDisplayFuncSlot = 23;
-        constexpr size_t kRemoveConsoleDisplayFuncSlot = 24;
-        auto install = table ? reinterpret_cast<InstallDisplayFn>(table[kInstallConsoleDisplayFuncSlot]) : nullptr;
-        void* remove = table ? table[kRemoveConsoleDisplayFuncSlot] : nullptr;
-        if (!install || !remove)
+        struct CvarSpec
         {
-            LogToFile(L"[console] ICvar display callback slots 23/24 were unavailable");
-            return false;
-        }
-        HMODULE installOwner = nullptr;
-        HMODULE removeOwner = nullptr;
-        if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                reinterpret_cast<LPCSTR>(install), &installOwner) || installOwner != vstdlib ||
-            !GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                reinterpret_cast<LPCSTR>(remove), &removeOwner) || removeOwner != vstdlib)
+            const char* name;
+            size_t installSlot;
+            size_t removeSlot;
+        };
+        static constexpr CvarSpec kSpecs[] = {
+            { "VEngineCvar007", 23, 24 },
+            { "VEngineCvar004", 22, 23 },
+        };
+        for (const auto& spec : kSpecs)
         {
-            LogToFile(L"[console] ICvar display callback slots 23/24 did not resolve inside vstdlib.dll");
-            return false;
+            int interfaceStatus = -1;
+            void* cvar = factory(spec.name, &interfaceStatus);
+            if (!cvar) continue;
+            auto** table = *reinterpret_cast<void***>(cvar);
+            auto install = table ? reinterpret_cast<InstallDisplayFn>(table[spec.installSlot]) : nullptr;
+            void* remove = table ? table[spec.removeSlot] : nullptr;
+            if (!install || !remove) continue;
+            HMODULE installOwner = nullptr;
+            HMODULE removeOwner = nullptr;
+            if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                    reinterpret_cast<LPCSTR>(install), &installOwner) || installOwner != vstdlib ||
+                !GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                    reinterpret_cast<LPCSTR>(remove), &removeOwner) || removeOwner != vstdlib)
+            {
+                continue;
+            }
+            if (!PrepareConsoleDisplayCapture()) return false;
+            install(cvar, &g_consoleDisplay);
+            LogToFile(L"[console] output hook ready; ICvar display callback ready (" + WidenAscii(spec.name)
+                + L", slot " + std::to_wstring(spec.installSlot) + L")");
+            return true;
         }
+        return false;
+    }
 
-        if (!PrepareConsoleDisplayCapture()) return false;
-        install(cvar, &g_consoleDisplay);
-        g_consoleDisplayRegistered.store(true, std::memory_order_release);
-        LogToFile(L"[console] output hook ready; ICvar display callback ready (VEngineCvar007, slot 23)");
-        return true;
+    bool EnsureConsoleCaptureInstalled()
+    {
+        if (g_consoleDisplayRegistered.load(std::memory_order_acquire)) return true;
+        const ULONGLONG now = GetTickCount64();
+        if (g_lastConsoleHookAttemptMs != 0 && now - g_lastConsoleHookAttemptMs < 1000) return false;
+        g_lastConsoleHookAttemptMs = now;
+        bool ok = false;
+#ifdef UTOOL_X86
+        ok = InstallSpewOutputHook();
+        if (!ok) ok = InstallLoggingSystemListener();
+        if (!ok) ok = InstallICvarDisplayCallback();
+#else
+        ok = InstallICvarDisplayCallback();
+        if (!ok) ok = InstallSpewOutputHook();
+        if (!ok) ok = InstallLoggingSystemListener();
+#endif
+        if (ok)
+        {
+            g_consoleDisplayRegistered.store(true, std::memory_order_release);
+        }
+        else if (!g_consoleDisplayInstallAttempted.exchange(true, std::memory_order_acq_rel))
+        {
+            LogToFile(L"[console] console capture hooks not ready yet; will retry");
+        }
+        return ok;
+    }
+
+    bool InstallNativeConsoleDisplayCallback()
+    {
+        return EnsureConsoleCaptureInstalled();
     }
 
     bool IsEngineInGame()
@@ -1273,6 +1364,10 @@ namespace
                 ? reinterpret_cast<CreateInterfaceFn>(GetProcAddress(engineModule, "CreateInterface"))
                 : nullptr;
             void* engine = createInterface ? createInterface("VEngineClient015", nullptr) : nullptr;
+            if (!engine && createInterface)
+            {
+                engine = createInterface("VEngineClient013", nullptr);
+            }
             auto table = engine ? *reinterpret_cast<void***>(engine) : nullptr;
             auto execute = table ? reinterpret_cast<ExecuteClientCmdFn>(table[106]) : nullptr;
             auto serverExecute = table ? reinterpret_cast<ServerCmdFn>(table[6]) : nullptr;
@@ -1331,20 +1426,49 @@ namespace
             : DefWindowProcW(window, message, wParam, lParam);
     }
 
-    BOOL CALLBACK FindGameWindow(HWND window, LPARAM result)
+    struct X86WindowSearch
     {
         DWORD pid = 0;
+        HWND valveHwnd = nullptr;
+        HWND visibleHwnd = nullptr;
+        HWND fallbackHwnd = nullptr;
+    };
+
+    BOOL CALLBACK FindGameWindow(HWND window, LPARAM result)
+    {
+        auto* search = reinterpret_cast<X86WindowSearch*>(result);
+        DWORD pid = 0;
         GetWindowThreadProcessId(window, &pid);
-        if (pid != GetCurrentProcessId() || !IsWindowVisible(window)) return TRUE;
-        *reinterpret_cast<HWND*>(result) = window;
-        return FALSE;
+        if (pid != search->pid) return TRUE;
+        if (IsWindowVisible(window))
+        {
+            wchar_t cls[64]{};
+            if (GetClassNameW(window, cls, static_cast<int>(std::size(cls))) > 0
+                && _wcsicmp(cls, L"Valve001") == 0)
+            {
+                search->valveHwnd = window;
+                return FALSE;
+            }
+            if (!search->visibleHwnd && GetWindow(window, GW_OWNER) == nullptr)
+            {
+                search->visibleHwnd = window;
+            }
+        }
+        if (!search->fallbackHwnd)
+        {
+            search->fallbackHwnd = window;
+        }
+        return TRUE;
     }
 
     bool InstallWindowHook()
     {
         if (g_originalWindowProc && g_gameWindow) return true;
-        HWND window = nullptr;
-        EnumWindows(&FindGameWindow, reinterpret_cast<LPARAM>(&window));
+        X86WindowSearch search{};
+        search.pid = GetCurrentProcessId();
+        EnumWindows(&FindGameWindow, reinterpret_cast<LPARAM>(&search));
+        HWND window = search.valveHwnd ? search.valveHwnd
+            : (search.visibleHwnd ? search.visibleHwnd : search.fallbackHwnd);
         if (!window) return false;
         SetLastError(ERROR_SUCCESS);
         auto previous = SetWindowLongPtrW(window, GWLP_WNDPROC,
@@ -1417,11 +1541,15 @@ namespace
         while (!InstallMessageHook()) Sleep(500);
 #endif
         LogToFile(L"[console] command hook ready");
+        EnsureConsoleCaptureInstalled();
         if (!PublishText(session, protocol + " ready")) return 1;
         for (;;)
         {
-            // ICvar display capture is the selected source; secondary tier0/LoggingSystem
-            // sinks duplicate writes and stay uninstalled to reduce work on small hosts.
+            if (!g_consoleDisplayRegistered.load(std::memory_order_acquire))
+            {
+                EnsureConsoleCaptureInstalled();
+            }
+            // Capture is selected from the best available sink for the current build.
             if (g_commandInFlight.load(std::memory_order_acquire))
             {
                 Sleep(50);
@@ -1498,20 +1626,40 @@ namespace
 
     INIT_ONCE g_bridgeInitOnce = INIT_ONCE_STATIC_INIT;
 
+    bool FileOrDirExists(const std::wstring& path, bool wantDir)
+    {
+        const DWORD attrs = GetFileAttributesW(path.c_str());
+        if (attrs == INVALID_FILE_ATTRIBUTES) return false;
+        const bool isDir = (attrs & FILE_ATTRIBUTE_DIRECTORY) != 0;
+        return wantDir ? isDir : !isDir;
+    }
+
     bool HasGarrysModFolderInAncestors(const std::wstring& exePath)
     {
         std::wstring dir = exePath;
-        for (int depth = 0; depth < 3; ++depth)
+        for (int depth = 0; depth <= 3; ++depth)
         {
             const size_t slash = dir.find_last_of(L"\\/");
             if (slash == std::wstring::npos || slash == 0) break;
             dir = dir.substr(0, slash);
-            const std::wstring candidate = dir + L"\\garrysmod";
-            const DWORD attrs = GetFileAttributesW(candidate.c_str());
-            if (attrs != INVALID_FILE_ATTRIBUTES && (attrs & FILE_ATTRIBUTE_DIRECTORY) != 0)
+            if (FileOrDirExists(dir + L"\\garrysmod\\gameinfo.txt", false)
+                || FileOrDirExists(dir + L"\\garrysmod\\lua", true))
             {
                 return true;
             }
+        }
+        return false;
+    }
+
+    bool IsExcludedProcessName(const std::wstring& lower)
+    {
+        static constexpr const wchar_t* kExcluded[] = {
+            L"cef", L"awesomium", L"crash", L"gmad", L"gmpublish",
+            L"srcds", L"steam", L"vconsole", L"utool"
+        };
+        for (const wchar_t* token : kExcluded)
+        {
+            if (lower.find(token) != std::wstring::npos) return true;
         }
         return false;
     }
@@ -1529,28 +1677,43 @@ namespace
         {
             if (ch >= L'A' && ch <= L'Z') ch = static_cast<wchar_t>(ch + (L'a' - L'A'));
         }
+        if (IsExcludedProcessName(lower)) return false;
 
+        if (GetModuleHandleW(L"lua_shared.dll") != nullptr
+            || GetModuleHandleW(L"menusystem.dll") != nullptr)
+        {
+            return true;
+        }
+        if (HasGarrysModFolderInAncestors(path))
+        {
+            return true;
+        }
         if (lower == L"gmod.exe" || lower == L"gmod_x64.exe" || lower == L"gmod64.exe"
             || lower == L"gmod_x86.exe" || lower == L"garrysmod.exe")
         {
             return true;
         }
         if ((lower.rfind(L"gmod_", 0) == 0 || lower.rfind(L"gmod64", 0) == 0)
-            && lower.size() > 4 && lower.compare(lower.size() - 4, 4, L".exe") == 0
-            && lower.find(L"cef") == std::wstring::npos
-            && lower.find(L"crash") == std::wstring::npos)
+            && lower.size() > 4 && lower.compare(lower.size() - 4, 4, L".exe") == 0)
         {
             return true;
-        }
-        if (lower == L"hl2.exe")
-        {
-            return HasGarrysModFolderInAncestors(path);
         }
         return false;
     }
 
     BOOL CALLBACK BridgeInitOnceProc(PINIT_ONCE, PVOID, PVOID*)
     {
+        g_logFile = BuildLogPath();
+        const std::wstring mutexName = L"Local\\UToolBridgeActive_" + std::to_wstring(GetCurrentProcessId());
+        HANDLE mutex = CreateMutexW(nullptr, FALSE, mutexName.c_str());
+        if (mutex && GetLastError() == ERROR_ALREADY_EXISTS)
+        {
+            CloseHandle(mutex);
+            LogToFile(L"[bridge] another bridge instance is already active in this process; skipping duplicate init");
+            return FALSE;
+        }
+        g_instanceMutex = mutex;
+
         HMODULE module = nullptr;
         // Pin the DLL for the lifetime of the game process so UnhookWindowsHookEx cannot unload it.
         if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
@@ -1558,7 +1721,6 @@ namespace
         {
             return FALSE;
         }
-        g_logFile = BuildLogPath();
         g_commandThread = CreateThread(nullptr, 0, &NativeCommandThreadProc, nullptr, 0, nullptr);
         return g_commandThread != nullptr ? TRUE : FALSE;
     }

@@ -1,0 +1,747 @@
+{
+  "configVersion": "2026.12.19-1242",
+  "updatedAt": "2026-12-19T12:42:29Z",
+  "spreadsheetId": "",
+  "sheets": {
+    "График Онлайна": {
+      "sources": [],
+      "targets": []
+    },
+    "График работы": {
+      "sources": [],
+      "targets": []
+    },
+    "График работы #1": {
+      "collectHours": false,
+      "collectPoints": false,
+      "sources": [],
+      "targets": []
+    },
+    "График работы #2": {
+      "sources": [],
+      "targets": []
+    },
+    "Доступ": {
+      "collectHours": false,
+      "collectPoints": false,
+      "sources": [],
+      "targets": []
+    },
+    "История наказаний": {
+      "sources": [],
+      "targets": []
+    },
+    "История снятия наказаний": {
+      "collectHours": false,
+      "collectPoints": false,
+      "sources": [],
+      "targets": []
+    },
+    "Общая таблица": {
+      "collectHours": false,
+      "collectPoints": false,
+      "sources": [],
+      "targets": []
+    },
+    "Общий рейтинг": {
+      "collectHours": false,
+      "collectPoints": false,
+      "sources": [],
+      "targets": []
+    },
+    "Общий рейтинг (копия)": {
+      "sources": [],
+      "targets": []
+    },
+    "Повышения": {
+      "sources": [],
+      "targets": []
+    },
+    "Рейтинг": {
+      "collectHours": true,
+      "collectPoints": true,
+      "sources": [
+        {
+          "cell": "O7",
+          "kind": "points"
+        },
+        {
+          "cell": "O8",
+          "kind": "hours"
+        },
+        {
+          "cell": "O9",
+          "kind": "points"
+        },
+        {
+          "cell": "O10",
+          "kind": "hours"
+        },
+        {
+          "cell": "O11",
+          "kind": "points"
+        },
+        {
+          "cell": "O12",
+          "kind": "hours"
+        },
+        {
+          "cell": "O13",
+          "kind": "points"
+        },
+        {
+          "cell": "O14",
+          "kind": "hours"
+        },
+        {
+          "cell": "O15",
+          "kind": "points"
+        },
+        {
+          "cell": "O16",
+          "kind": "hours"
+        },
+        {
+          "cell": "O17",
+          "kind": "points"
+        },
+        {
+          "cell": "O18",
+          "kind": "hours"
+        },
+        {
+          "cell": "O19",
+          "kind": "points"
+        },
+        {
+          "cell": "O20",
+          "kind": "hours"
+        },
+        {
+          "cell": "O21",
+          "kind": "points"
+        },
+        {
+          "cell": "O22",
+          "kind": "hours"
+        },
+        {
+          "cell": "O23",
+          "kind": "points"
+        },
+        {
+          "cell": "O24",
+          "kind": "hours"
+        },
+        {
+          "cell": "O25",
+          "kind": "points"
+        },
+        {
+          "cell": "O26",
+          "kind": "hours"
+        },
+        {
+          "cell": "O27",
+          "kind": "empty"
+        },
+        {
+          "cell": "O28",
+          "kind": "empty"
+        },
+        {
+          "cell": "O29",
+          "kind": "points"
+        },
+        {
+          "cell": "O30",
+          "kind": "hours"
+        },
+        {
+          "cell": "O31",
+          "kind": "points"
+        },
+        {
+          "cell": "O32",
+          "kind": "hours"
+        },
+        {
+          "cell": "O33",
+          "kind": "points"
+        },
+        {
+          "cell": "O34",
+          "kind": "hours"
+        },
+        {
+          "cell": "O35",
+          "kind": "empty"
+        },
+        {
+          "cell": "O36",
+          "kind": "empty"
+        },
+        {
+          "cell": "O37",
+          "kind": "empty"
+        },
+        {
+          "cell": "O38",
+          "kind": "empty"
+        },
+        {
+          "cell": "O40",
+          "kind": "points"
+        },
+        {
+          "cell": "O41",
+          "kind": "hours"
+        },
+        {
+          "cell": "O42",
+          "kind": "points"
+        },
+        {
+          "cell": "O43",
+          "kind": "hours"
+        },
+        {
+          "cell": "O44",
+          "kind": "points"
+        },
+        {
+          "cell": "O45",
+          "kind": "hours"
+        },
+        {
+          "cell": "O46",
+          "kind": "points"
+        },
+        {
+          "cell": "O47",
+          "kind": "hours"
+        },
+        {
+          "cell": "O48",
+          "kind": "empty"
+        },
+        {
+          "cell": "O49",
+          "kind": "empty"
+        },
+        {
+          "cell": "O50",
+          "kind": "points"
+        },
+        {
+          "cell": "O51",
+          "kind": "hours"
+        },
+        {
+          "cell": "O52",
+          "kind": "points"
+        },
+        {
+          "cell": "O53",
+          "kind": "hours"
+        },
+        {
+          "cell": "O54",
+          "kind": "points"
+        },
+        {
+          "cell": "O55",
+          "kind": "hours"
+        },
+        {
+          "cell": "O56",
+          "kind": "empty"
+        },
+        {
+          "cell": "O57",
+          "kind": "empty"
+        },
+        {
+          "cell": "O58",
+          "kind": "empty"
+        },
+        {
+          "cell": "O59",
+          "kind": "empty"
+        },
+        {
+          "cell": "O61",
+          "kind": "points"
+        },
+        {
+          "cell": "O62",
+          "kind": "hours"
+        },
+        {
+          "cell": "O63",
+          "kind": "points"
+        },
+        {
+          "cell": "O64",
+          "kind": "hours"
+        },
+        {
+          "cell": "O65",
+          "kind": "points"
+        },
+        {
+          "cell": "O66",
+          "kind": "hours"
+        },
+        {
+          "cell": "O67",
+          "kind": "points"
+        },
+        {
+          "cell": "O68",
+          "kind": "hours"
+        },
+        {
+          "cell": "O69",
+          "kind": "points"
+        },
+        {
+          "cell": "O70",
+          "kind": "hours"
+        },
+        {
+          "cell": "O71",
+          "kind": "points"
+        },
+        {
+          "cell": "O72",
+          "kind": "hours"
+        },
+        {
+          "cell": "O73",
+          "kind": "points"
+        },
+        {
+          "cell": "O74",
+          "kind": "hours"
+        },
+        {
+          "cell": "O75",
+          "kind": "points"
+        },
+        {
+          "cell": "O76",
+          "kind": "hours"
+        },
+        {
+          "cell": "O77",
+          "kind": "points"
+        },
+        {
+          "cell": "O78",
+          "kind": "hours"
+        },
+        {
+          "cell": "O79",
+          "kind": "points"
+        },
+        {
+          "cell": "O80",
+          "kind": "hours"
+        },
+        {
+          "cell": "O81",
+          "kind": "points"
+        },
+        {
+          "cell": "O82",
+          "kind": "hours"
+        },
+        {
+          "cell": "O83",
+          "kind": "points"
+        },
+        {
+          "cell": "O84",
+          "kind": "hours"
+        },
+        {
+          "cell": "O85",
+          "kind": "points"
+        },
+        {
+          "cell": "O86",
+          "kind": "hours"
+        },
+        {
+          "cell": "O87",
+          "kind": "points"
+        },
+        {
+          "cell": "O88",
+          "kind": "hours"
+        },
+        {
+          "cell": "O89",
+          "kind": "points"
+        },
+        {
+          "cell": "O90",
+          "kind": "hours"
+        },
+        {
+          "cell": "O92",
+          "kind": "unknown"
+        }
+      ],
+      "targets": [
+        {
+          "cell": "N7",
+          "kind": "points"
+        },
+        {
+          "cell": "N8",
+          "kind": "hours"
+        },
+        {
+          "cell": "N9",
+          "kind": "points"
+        },
+        {
+          "cell": "N10",
+          "kind": "hours"
+        },
+        {
+          "cell": "N11",
+          "kind": "points"
+        },
+        {
+          "cell": "N12",
+          "kind": "hours"
+        },
+        {
+          "cell": "N13",
+          "kind": "points"
+        },
+        {
+          "cell": "N14",
+          "kind": "hours"
+        },
+        {
+          "cell": "N15",
+          "kind": "points"
+        },
+        {
+          "cell": "N16",
+          "kind": "hours"
+        },
+        {
+          "cell": "N17",
+          "kind": "points"
+        },
+        {
+          "cell": "N18",
+          "kind": "hours"
+        },
+        {
+          "cell": "N19",
+          "kind": "points"
+        },
+        {
+          "cell": "N20",
+          "kind": "hours"
+        },
+        {
+          "cell": "N21",
+          "kind": "points"
+        },
+        {
+          "cell": "N22",
+          "kind": "hours"
+        },
+        {
+          "cell": "N23",
+          "kind": "points"
+        },
+        {
+          "cell": "N24",
+          "kind": "hours"
+        },
+        {
+          "cell": "N25",
+          "kind": "points"
+        },
+        {
+          "cell": "N26",
+          "kind": "hours"
+        },
+        {
+          "cell": "N27",
+          "kind": "empty"
+        },
+        {
+          "cell": "N28",
+          "kind": "empty"
+        },
+        {
+          "cell": "N29",
+          "kind": "points"
+        },
+        {
+          "cell": "N30",
+          "kind": "hours"
+        },
+        {
+          "cell": "N31",
+          "kind": "points"
+        },
+        {
+          "cell": "N32",
+          "kind": "hours"
+        },
+        {
+          "cell": "N33",
+          "kind": "points"
+        },
+        {
+          "cell": "N34",
+          "kind": "hours"
+        },
+        {
+          "cell": "N35",
+          "kind": "empty"
+        },
+        {
+          "cell": "N36",
+          "kind": "empty"
+        },
+        {
+          "cell": "N37",
+          "kind": "empty"
+        },
+        {
+          "cell": "N38",
+          "kind": "empty"
+        },
+        {
+          "cell": "N40",
+          "kind": "points"
+        },
+        {
+          "cell": "N41",
+          "kind": "hours"
+        },
+        {
+          "cell": "N42",
+          "kind": "points"
+        },
+        {
+          "cell": "N43",
+          "kind": "hours"
+        },
+        {
+          "cell": "N44",
+          "kind": "points"
+        },
+        {
+          "cell": "N45",
+          "kind": "hours"
+        },
+        {
+          "cell": "N46",
+          "kind": "points"
+        },
+        {
+          "cell": "N47",
+          "kind": "hours"
+        },
+        {
+          "cell": "N48",
+          "kind": "empty"
+        },
+        {
+          "cell": "N49",
+          "kind": "empty"
+        },
+        {
+          "cell": "N50",
+          "kind": "points"
+        },
+        {
+          "cell": "N51",
+          "kind": "hours"
+        },
+        {
+          "cell": "N52",
+          "kind": "points"
+        },
+        {
+          "cell": "N53",
+          "kind": "hours"
+        },
+        {
+          "cell": "N54",
+          "kind": "points"
+        },
+        {
+          "cell": "N55",
+          "kind": "hours"
+        },
+        {
+          "cell": "N56",
+          "kind": "empty"
+        },
+        {
+          "cell": "N57",
+          "kind": "empty"
+        },
+        {
+          "cell": "N58",
+          "kind": "empty"
+        },
+        {
+          "cell": "N59",
+          "kind": "empty"
+        },
+        {
+          "cell": "N61",
+          "kind": "points"
+        },
+        {
+          "cell": "N62",
+          "kind": "hours"
+        },
+        {
+          "cell": "N63",
+          "kind": "points"
+        },
+        {
+          "cell": "N64",
+          "kind": "hours"
+        },
+        {
+          "cell": "N65",
+          "kind": "points"
+        },
+        {
+          "cell": "N66",
+          "kind": "hours"
+        },
+        {
+          "cell": "N67",
+          "kind": "points"
+        },
+        {
+          "cell": "N68",
+          "kind": "hours"
+        },
+        {
+          "cell": "N69",
+          "kind": "points"
+        },
+        {
+          "cell": "N70",
+          "kind": "hours"
+        },
+        {
+          "cell": "N71",
+          "kind": "points"
+        },
+        {
+          "cell": "N72",
+          "kind": "hours"
+        },
+        {
+          "cell": "N73",
+          "kind": "points"
+        },
+        {
+          "cell": "N74",
+          "kind": "hours"
+        },
+        {
+          "cell": "N75",
+          "kind": "points"
+        },
+        {
+          "cell": "N76",
+          "kind": "hours"
+        },
+        {
+          "cell": "N77",
+          "kind": "points"
+        },
+        {
+          "cell": "N78",
+          "kind": "hours"
+        },
+        {
+          "cell": "N79",
+          "kind": "points"
+        },
+        {
+          "cell": "N80",
+          "kind": "hours"
+        },
+        {
+          "cell": "N81",
+          "kind": "points"
+        },
+        {
+          "cell": "N82",
+          "kind": "hours"
+        },
+        {
+          "cell": "N83",
+          "kind": "points"
+        },
+        {
+          "cell": "N84",
+          "kind": "hours"
+        },
+        {
+          "cell": "N85",
+          "kind": "points"
+        },
+        {
+          "cell": "N86",
+          "kind": "hours"
+        },
+        {
+          "cell": "N87",
+          "kind": "points"
+        },
+        {
+          "cell": "N88",
+          "kind": "hours"
+        },
+        {
+          "cell": "N89",
+          "kind": "points"
+        },
+        {
+          "cell": "N90",
+          "kind": "hours"
+        },
+        {
+          "cell": "N92",
+          "kind": "unknown"
+        }
+      ]
+    },
+    "Спец.Донат счёт": {
+      "collectHours": false,
+      "collectPoints": false,
+      "sources": [],
+      "targets": []
+    },
+    "Таблица повышений и требований": {
+      "sources": [],
+      "targets": []
+    },
+    "Чс проекта (копия)": {
+      "sources": [],
+      "targets": []
+    }
+  }
+}
