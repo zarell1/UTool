@@ -141,7 +141,17 @@ pub fn set_clipboard_text(text: &str) -> Result<(), String> {
     let wide = to_wide_null(text);
     let byte_len = wide.len() * std::mem::size_of::<u16>();
     unsafe {
-        if OpenClipboard(ptr::null_mut()) == 0 {
+        let mut opened = false;
+        for attempt in 0..5 {
+            if OpenClipboard(ptr::null_mut()) != 0 {
+                opened = true;
+                break;
+            }
+            if attempt < 4 {
+                std::thread::sleep(std::time::Duration::from_millis(25));
+            }
+        }
+        if !opened {
             return Err(format!("Не удалось открыть буфер обмена {}", last_os_error_message()));
         }
         let result = (|| {

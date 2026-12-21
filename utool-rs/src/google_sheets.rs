@@ -11,7 +11,8 @@ use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 use std::fs;
-use std::sync::{Arc, Mutex as StdMutex};
+use std::sync::{Arc, Mutex as StdMutex, OnceLock};
+use std::time::{Duration as StdDuration, Instant};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 use tokio::sync::{Mutex as AsyncMutex, Semaphore};
@@ -132,11 +133,59 @@ struct SmartRosterEntry {
     slot: RatingSlot,
 }
 
+const DEFAULT_CURATOR_ROLE_ID: &str = "1273038671997698122";
+const DEFAULT_REWARD_MIN_POINTS: i64 = 100;
+const DEFAULT_DISCORD_IDS_SHEET: &str = "_discord_ids";
+const DEFAULT_WORK_PLAN_ROLE_IDS: [&str; 2] = ["1545372310289121290", "1273038671985250361"];
+const DISCORD_LOOKUP_CACHE_TTL: StdDuration = StdDuration::from_secs(60);
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct DayReportSettings {
+    curator_role_id: String,
+    reward_min_points: i64,
+    discord_ids_sheet: String,
+}
+
+impl Default for DayReportSettings {
+    fn default() -> Self {
+        Self {
+            curator_role_id: DEFAULT_CURATOR_ROLE_ID.to_string(),
+            reward_min_points: DEFAULT_REWARD_MIN_POINTS,
+            discord_ids_sheet: DEFAULT_DISCORD_IDS_SHEET.to_string(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct CommonDiscordEntry {
+    discord_tag: String,
+    discord_id: String,
+}
+
+#[derive(Clone)]
+struct DiscordLookupCache {
+    fetched_at: Instant,
+    sheet_name: String,
+    common_discord: HashMap<String, CommonDiscordEntry>,
+    ids_by_steam: HashMap<String, String>,
+    ids_by_tag: HashMap<String, String>,
+    ids_sheet_missing: bool,
+}
+
+struct DayTopBuilt {
+    text: String,
+    date: String,
+    date_iso: String,
+    top: Vec<Value>,
+    warnings: Vec<String>,
+    degraded: bool,
+}
+
 struct SheetsMutable {
     tokens: Option<TokenState>,
-    daily_report: Option<String>,
-    daily_report_date: Option<NaiveDate>,
     last_rating_fill_date: Option<NaiveDate>,
+    last_filled_results: Option<Vec<Value>>,
+    discord_lookup_cache: Option<DiscordLookupCache>,
 }
 
 pub struct GoogleSheetsService {
@@ -186,6 +235,70 @@ struct CommonGridCell {
     has_text_format: bool,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct CommonDisciplineWrite {
+    row1: usize,
+    col0: usize,
+    range: String,
+    value: String,
+    has_validation: bool,
+    has_text_format: bool,
+}
+
+fn build_common_batch_requests(sheet_id: i64, writes: &[CommonDisciplineWrite]) -> Vec<Value> {
+    let mut requests = Vec::new();
+    let mut seen_clear = HashSet::<(usize, usize)>::new();
+    for w in writes {
+        if w.has_validation && w.has_text_format {
+            if seen_clear.insert((w.row1, w.col0)) {
+                requests.push(json!({
+                    "repeatCell": {
+                        "range": {
+                            "sheetId": sheet_id,
+                            "startRowIndex": w.row1.saturating_sub(1),
+                            "endRowIndex": w.row1,
+                            "startColumnIndex": w.col0,
+                            "endColumnIndex": w.col0 + 1,
+                        },
+                        "cell": {
+                            "userEnteredFormat": {}
+                        },
+                        "fields": "userEnteredFormat.numberFormat"
+                    }
+                }));
+            }
+        } else if !w.has_validation {
+            requests.push(json!({
+                "updateCells": {
+                    "range": {
+                        "sheetId": sheet_id,
+                        "startRowIndex": w.row1.saturating_sub(1),
+                        "endRowIndex": w.row1,
+                        "startColumnIndex": w.col0,
+                        "endColumnIndex": w.col0 + 1,
+                    },
+                    "rows": [{
+                        "values": [{
+                            "userEnteredValue": { "stringValue": w.value },
+                            "userEnteredFormat": { "numberFormat": { "type": "TEXT" } }
+                        }]
+                    }],
+                    "fields": "userEnteredValue,userEnteredFormat.numberFormat"
+                }
+            }));
+        }
+    }
+    requests
+}
+
+fn build_validated_value_updates(writes: &[CommonDisciplineWrite]) -> Vec<Value> {
+    writes
+        .iter()
+        .filter(|w| w.has_validation)
+        .map(|w| value_update(&w.range, Value::String(w.value.clone())))
+        .collect()
+}
+
 fn match_dropdown_option(options: &[String], count: i64) -> Option<String> {
     let target = format!("{count}/3");
     for raw in options {
@@ -213,9 +326,9 @@ impl GoogleSheetsService {
             refresh_lock: AsyncMutex::new(()),
             state: StdMutex::new(SheetsMutable {
                 tokens,
-                daily_report: None,
-                daily_report_date: None,
                 last_rating_fill_date: None,
+                last_filled_results: None,
+                discord_lookup_cache: None,
             }),
         }
     }
@@ -359,9 +472,9 @@ impl GoogleSheetsService {
     pub fn sign_out(&self) -> Value {
         {
             let mut st = self.state.lock().unwrap();
-            st.daily_report = None;
-            st.daily_report_date = None;
             st.last_rating_fill_date = None;
+            st.last_filled_results = None;
+            st.discord_lookup_cache = None;
             st.tokens = None;
         }
         let _ = fs::remove_file(self.paths.token_file());
@@ -369,6 +482,10 @@ impl GoogleSheetsService {
     }
 
     pub async fn read_rating(&self) -> Result<Value, String> {
+        {
+            let mut st = self.state.lock().unwrap();
+            st.discord_lookup_cache = None;
+        }
         let rows = self.read_rows("'Рейтинг'!A1:Z300").await?;
         let entries = parse_smart_rating_rows(&rows);
         let people: Vec<Value> = entries
@@ -450,11 +567,11 @@ impl GoogleSheetsService {
     pub async fn apply_automation_results(&self, payload_json: &str) -> Result<Value, String> {
         {
             let mut st = self.state.lock().unwrap();
-            st.daily_report = None;
-            st.daily_report_date = None;
             st.last_rating_fill_date = None;
+            st.last_filled_results = None;
+            st.discord_lookup_cache = None;
         }
-        let report_day = moscow_yesterday();
+        let report_day = moscow_report_date();
         let payload: Value = serde_json::from_str(payload_json)
             .map_err(|_| "Некорректные результаты автоматизации.".to_string())?;
         let items = payload
@@ -557,6 +674,8 @@ impl GoogleSheetsService {
         {
             let mut st = self.state.lock().unwrap();
             st.last_rating_fill_date = Some(report_day);
+            st.last_filled_results = Some(items.clone());
+            st.discord_lookup_cache = None;
         }
         let mut history = self.load_undo_history();
         history.insert(0, undo_action);
@@ -581,7 +700,7 @@ impl GoogleSheetsService {
             ));
         }
 
-        let mut cell_updates = Vec::<(usize, usize, String, bool, bool)>::new();
+        let mut writes = Vec::<CommonDisciplineWrite>::new();
         let mut undo_cells = Vec::<UndoCell>::new();
         let mut missing = Vec::<String>::new();
         let mut invalid = Vec::<String>::new();
@@ -591,7 +710,8 @@ impl GoogleSheetsService {
             let steam_id = item.get("steamId").and_then(|v| v.as_str()).unwrap_or("").trim();
             let nick = item.get("nickname").and_then(|v| v.as_str()).unwrap_or("").trim();
             let label = if nick.is_empty() { steam_id } else { nick };
-            let Some(&(row1, warns_col, reprimands_col)) = row_by_steam.get(&steam_id.to_ascii_uppercase()) else {
+            let lookup_key = canonical_steam_key(steam_id).unwrap_or_else(|| steam_id.to_ascii_uppercase());
+            let Some(&(row1, warns_col, reprimands_col)) = row_by_steam.get(&lookup_key) else {
                 missing.push(label.to_string());
                 continue;
             };
@@ -617,23 +737,42 @@ impl GoogleSheetsService {
 
             if sample_diag.is_none() {
                 sample_diag = Some(format!(
-                    "has_validation={}, options={:?}, has_text_format={}",
-                    w_meta.has_validation, w_meta.validation_options, w_meta.has_text_format
+                    "warns(has_validation={}, options={:?}, has_text_format={}), reprimands(has_validation={}, options={:?}, has_text_format={})",
+                    w_meta.has_validation,
+                    w_meta.validation_options,
+                    w_meta.has_text_format,
+                    r_meta.has_validation,
+                    r_meta.validation_options,
+                    r_meta.has_text_format
                 ));
             }
 
             undo_cells.push(UndoCell {
-                range: w_range,
+                range: w_range.clone(),
                 value: clean_discipline_text(&w_meta.formatted),
                 kind: Some("raw".to_string()),
             });
             undo_cells.push(UndoCell {
-                range: r_range,
+                range: r_range.clone(),
                 value: clean_discipline_text(&r_meta.formatted),
                 kind: Some("raw".to_string()),
             });
-            cell_updates.push((row1, warns_col, w_val, w_meta.has_validation, w_meta.has_text_format));
-            cell_updates.push((row1, reprimands_col, r_val, r_meta.has_validation, r_meta.has_text_format));
+            writes.push(CommonDisciplineWrite {
+                row1,
+                col0: warns_col,
+                range: w_range,
+                value: w_val,
+                has_validation: w_meta.has_validation,
+                has_text_format: w_meta.has_text_format,
+            });
+            writes.push(CommonDisciplineWrite {
+                row1,
+                col0: reprimands_col,
+                range: r_range,
+                value: r_val,
+                has_validation: r_meta.has_validation,
+                has_text_format: r_meta.has_text_format,
+            });
         }
 
         if !missing.is_empty() {
@@ -642,18 +781,24 @@ impl GoogleSheetsService {
         if !invalid.is_empty() {
             return Err(format!("Некорректные варны/преды (ожидается 0-3): {}. Таблица не изменена.", invalid.join(", ")));
         }
-        if cell_updates.is_empty() {
+        if writes.is_empty() {
             return Err("Нет распознанных данных для записи.".to_string());
         }
 
+        let validated_count = writes.iter().filter(|w| w.has_validation).count();
+        let cleared_text_count = writes.iter().filter(|w| w.has_validation && w.has_text_format).count();
+        let plain_count = writes.len().saturating_sub(validated_count);
         let diag_line = format!(
-            "count_written={}, {}",
-            cell_updates.len(),
+            "mode=USER_ENTERED, count_written={}, validated={}, cleared_text={}, plain={}, {}",
+            writes.len(),
+            validated_count,
+            cleared_text_count,
+            plain_count,
             sample_diag.unwrap_or_else(|| "no_sample".to_string())
         );
         paths::append_log_line(&self.paths.logs.join("discipline.log"), &diag_line);
 
-        self.apply_common_cell_updates(sheet_id, &cell_updates).await?;
+        self.apply_common_discipline_writes(sheet_id, &writes).await?;
 
         let undo_action = UndoAction {
             id: Uuid::new_v4().simple().to_string(),
@@ -693,11 +838,11 @@ impl GoogleSheetsService {
 
         let mut format_targets = Vec::<(usize, usize, bool)>::new();
         let mut rating_updates = Vec::new();
-        let mut common_updates = Vec::<(usize, usize, String, bool, bool)>::new();
+        let mut common_undo_targets = Vec::<(usize, usize, String, String)>::new();
         for c in &undo_cells {
             if is_common_discipline_range(&c.range) {
                 if let (Some(row1), Some(col0)) = (extract_row_number(&c.range), extract_col_index(&c.range)) {
-                    common_updates.push((row1, col0, clean_discipline_text(&c.value), true, false));
+                    common_undo_targets.push((row1, col0, c.range.clone(), clean_discipline_text(&c.value)));
                 }
             } else {
                 let kind = infer_undo_cell_kind(c);
@@ -715,87 +860,250 @@ impl GoogleSheetsService {
         if !rating_updates.is_empty() {
             self.apply_value_updates(&rating_updates, "RAW").await?;
         }
-        if !common_updates.is_empty() {
-            let token = self.get_access_token().await?;
-            let meta = self.get_spreadsheet_sheets_json(&token).await?;
-            let sheet_id = meta
-                .get("sheets")
-                .and_then(|v| v.as_array())
-                .and_then(|arr| {
-                    arr.iter().find(|s| s.get("title").and_then(|t| t.as_str()) == Some("Общая таблица"))
+        if !common_undo_targets.is_empty() {
+            let (sheet_id, _rows, grid) = self.read_common_grid().await?;
+            let common_writes: Vec<CommonDisciplineWrite> = common_undo_targets
+                .into_iter()
+                .map(|(row1, col0, range, value)| {
+                    let meta = grid.get(row1.saturating_sub(1)).and_then(|r| r.get(col0));
+                    let has_validation = meta.map(|m| m.has_validation).unwrap_or(true);
+                    let has_text_format = meta.map(|m| m.has_text_format).unwrap_or(false);
+                    CommonDisciplineWrite {
+                        row1,
+                        col0,
+                        range,
+                        value,
+                        has_validation,
+                        has_text_format,
+                    }
                 })
-                .and_then(|s| s.get("sheetId").and_then(|id| id.as_i64()))
-                .ok_or_else(|| "В таблице не найден лист «Общая таблица».".to_string())?;
-            self.apply_common_cell_updates(sheet_id, &common_updates).await?;
+                .collect();
+            self.apply_common_discipline_writes(sheet_id, &common_writes).await?;
         }
 
+        let is_rating_undo = !rating_updates.is_empty();
+        if is_rating_undo {
+            let mut st = self.state.lock().unwrap();
+            st.last_rating_fill_date = None;
+            st.last_filled_results = None;
+            st.discord_lookup_cache = None;
+        }
         history.retain(|a| a.id != action.id);
         self.save_undo_history(&history)?;
         self.read_rating().await
     }
 
-    pub async fn finalize_day_report(&self, results_json: &str) -> Result<Value, String> {
-        let report_day = moscow_yesterday();
-        {
+    pub fn get_default_report_date(&self) -> Value {
+        let day = moscow_report_date();
+        json!({
+            "dateIso": day.format("%Y-%m-%d").to_string(),
+            "date": day.format("%d.%m").to_string(),
+        })
+    }
+
+    fn get_day_report_settings(&self) -> DayReportSettings {
+        let cfg = self.get_table_visual_config();
+        let Some(dr) = cfg.get("dayReport").and_then(|v| v.as_object()) else {
+            return DayReportSettings::default();
+        };
+        let curator_role_id = dr
+            .get("curatorRoleId")
+            .and_then(|v| v.as_str())
+            .map(normalize_role_id)
+            .unwrap_or_else(|| DEFAULT_CURATOR_ROLE_ID.to_string());
+        let reward_min_points = dr
+            .get("rewardMinPoints")
+            .and_then(|v| v.as_i64())
+            .map(|n| n.max(1))
+            .unwrap_or(DEFAULT_REWARD_MIN_POINTS);
+        let discord_ids_sheet = dr
+            .get("discordIdsSheet")
+            .and_then(|v| v.as_str())
+            .map(|s| s.trim())
+            .filter(|s| !s.is_empty() && s.len() <= 64 && !s.contains('\''))
+            .unwrap_or(DEFAULT_DISCORD_IDS_SHEET)
+            .to_string();
+        DayReportSettings {
+            curator_role_id,
+            reward_min_points,
+            discord_ids_sheet,
+        }
+    }
+
+    async fn load_discord_lookup(
+        &self,
+        sheet_name: &str,
+        force_refresh: bool,
+    ) -> Result<(HashMap<String, CommonDiscordEntry>, HashMap<String, String>, HashMap<String, String>, bool), String> {
+        if !force_refresh {
             let st = self.state.lock().unwrap();
-            if st.last_rating_fill_date != Some(report_day) {
-                return Err("Нет заполнения за текущий отчётный день. Старые игровые данные использовать нельзя.".to_string());
+            if let Some(cache) = st.discord_lookup_cache.as_ref() {
+                if cache.sheet_name == sheet_name && cache.fetched_at.elapsed() < DISCORD_LOOKUP_CACHE_TTL {
+                    return Ok((
+                        cache.common_discord.clone(),
+                        cache.ids_by_steam.clone(),
+                        cache.ids_by_tag.clone(),
+                        cache.ids_sheet_missing,
+                    ));
+                }
             }
         }
-        let token = self.get_access_token().await?;
-        let results: Value = serde_json::from_str(results_json)
-            .map_err(|e| format!("Некорректный JSON отчёта: {e}"))?;
-        let body = json!({
-            "results": results,
-            "date": report_day.format("%Y-%m-%d").to_string()
-        });
-        let resp = self
-            .http
-            .post("https://vps28282.mnogoweb.in/v1/finalize")
-            .bearer_auth(&token)
-            .json(&body)
-            .send()
-            .await
-            .map_err(|e| format!("Сервис итогов недоступен: {e}"))?;
-        let status = resp.status();
-        let json_val: Value = resp
-            .json()
-            .await
-            .map_err(|e| format!("Некорректный ответ сервиса итогов: {e}"))?;
-        if !status.is_success() {
-            let err_msg = json_val
-                .get("error")
-                .and_then(|v| v.as_str())
-                .unwrap_or("Сервис итогов недоступен.");
-            return Err(err_msg.to_string());
-        }
-        let text = json_val.get("text").and_then(|v| v.as_str()).unwrap_or("");
-        if text.trim().is_empty() {
-            return Err("Сервис вернул пустые итоги.".to_string());
-        }
-        let date_str = json_val.get("date").and_then(|v| v.as_str()).unwrap_or("");
-        let day = NaiveDate::parse_from_str(date_str, "%Y-%m-%d")
-            .map_err(|_| "Некорректная дата в ответе сервиса итогов.".to_string())?;
-        let already = json_val.get("alreadyProcessed").and_then(|v| v.as_bool()).unwrap_or(false);
+
+        let common_rows = self.read_rows("'Общая таблица'!A1:Z1000").await?;
+        let common_discord = parse_common_discord_rows(&common_rows);
+
+        let ids_range = format!("'{sheet_name}'!A1:F1000");
+        let (ids_by_steam, ids_by_tag, ids_sheet_missing) = match self.read_rows(&ids_range).await {
+            Ok(rows) => {
+                let (by_steam, by_tag) = parse_discord_ids_sheet(&rows);
+                (by_steam, by_tag, false)
+            }
+            Err(_) => (HashMap::new(), HashMap::new(), true),
+        };
+
         {
             let mut st = self.state.lock().unwrap();
-            st.daily_report = Some(text.to_string());
-            st.daily_report_date = Some(day);
+            st.discord_lookup_cache = Some(DiscordLookupCache {
+                fetched_at: Instant::now(),
+                sheet_name: sheet_name.to_string(),
+                common_discord: common_discord.clone(),
+                ids_by_steam: ids_by_steam.clone(),
+                ids_by_tag: ids_by_tag.clone(),
+                ids_sheet_missing,
+            });
+        }
+        Ok((common_discord, ids_by_steam, ids_by_tag, ids_sheet_missing))
+    }
+
+    pub async fn finalize_day_report(&self, results_json: &str, date_iso: Option<&str>) -> Result<Value, String> {
+        let results_val: Value = serde_json::from_str(results_json)
+            .map_err(|e| format!("Некорректный JSON отчёта: {e}"))?;
+        let results = results_val
+            .as_array()
+            .cloned()
+            .ok_or_else(|| "Некорректный формат результатов отчёта.".to_string())?;
+        let report_day = parse_report_date_iso(date_iso).unwrap_or_else(moscow_report_date);
+
+        {
+            let mut st = self.state.lock().unwrap();
+            st.last_filled_results = Some(results.clone());
+            if st.last_rating_fill_date.is_none() {
+                st.last_rating_fill_date = Some(moscow_report_date());
+            }
+        }
+
+        let settings = self.get_day_report_settings();
+        let (common_discord, ids_by_steam, ids_by_tag, ids_sheet_missing) =
+            self.load_discord_lookup(&settings.discord_ids_sheet, true).await?;
+        let built = build_day_top_report(
+            &results,
+            report_day,
+            &settings,
+            &common_discord,
+            &ids_by_steam,
+            &ids_by_tag,
+            ids_sheet_missing,
+        );
+        if built.degraded {
+            let mut st = self.state.lock().unwrap();
+            st.discord_lookup_cache = None;
         }
         Ok(json!({
             "ready": true,
-            "date": day.format("%d.%m").to_string(),
-            "alreadyProcessed": already
+            "date": built.date,
+            "dateIso": built.date_iso,
+            "top": built.top,
+            "warnings": built.warnings,
+            "degraded": built.degraded,
         }))
     }
 
-    pub fn get_daily_report_for_copy(&self) -> Result<String, String> {
-        let yesterday = moscow_yesterday();
-        let st = self.state.lock().unwrap();
-        if st.daily_report.is_none() || st.daily_report_date != Some(yesterday) {
-            return Err("Сначала завершите заполнение рейтинга за вчера по Москве.".to_string());
+    pub async fn prepare_daily_report_for_copy(&self, date_iso: Option<&str>) -> Result<Value, String> {
+        let results = {
+            let st = self.state.lock().unwrap();
+            st.last_filled_results
+                .clone()
+                .ok_or_else(|| "Сначала выполните «Заполнение» или «Сверить».".to_string())?
+        };
+        let report_day = parse_report_date_iso(date_iso).unwrap_or_else(moscow_report_date);
+        let settings = self.get_day_report_settings();
+        let (common_discord, ids_by_steam, ids_by_tag, ids_sheet_missing) =
+            self.load_discord_lookup(&settings.discord_ids_sheet, false).await?;
+        let built = build_day_top_report(
+            &results,
+            report_day,
+            &settings,
+            &common_discord,
+            &ids_by_steam,
+            &ids_by_tag,
+            ids_sheet_missing,
+        );
+        if built.degraded {
+            let mut st = self.state.lock().unwrap();
+            st.discord_lookup_cache = None;
         }
-        Ok(st.daily_report.clone().unwrap())
+        Ok(json!({
+            "text": built.text,
+            "date": built.date,
+            "dateIso": built.date_iso,
+            "top": built.top,
+            "warnings": built.warnings,
+            "degraded": built.degraded,
+        }))
+    }
+
+    fn get_work_plan_role_ids(&self) -> Vec<String> {
+        let cfg = self.get_table_visual_config();
+        let ids: Vec<String> = cfg
+            .get("workPlan")
+            .and_then(|wp| wp.get("reportRoleIds"))
+            .and_then(|v| v.as_array())
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|v| v.as_str())
+                    .map(|s| s.trim())
+                    .filter(|s| (15..=22).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_digit()))
+                    .map(|s| s.to_string())
+                    .collect()
+            })
+            .unwrap_or_default();
+        if ids.is_empty() {
+            DEFAULT_WORK_PLAN_ROLE_IDS.iter().map(|s| (*s).to_string()).collect()
+        } else {
+            ids
+        }
+    }
+
+    fn has_filled_rating_today(&self, today: NaiveDate) -> bool {
+        if self.state.lock().unwrap().last_rating_fill_date == Some(today) {
+            return true;
+        }
+        let history = self.load_undo_history();
+        history.iter().any(|action| {
+            let is_common = action.cells.iter().any(|c| is_common_discipline_range(&c.range));
+            !is_common && moscow_report_date_from(action.created_at) == today
+        })
+    }
+
+    pub async fn calculate_work_plan(&self, payload_json: &str) -> Result<Value, String> {
+        let payload: Value = serde_json::from_str(payload_json)
+            .map_err(|_| "Некорректные данные для расчёта плана работы.".to_string())?;
+        let items = payload
+            .as_array()
+            .ok_or_else(|| "Некорректные данные для расчёта плана работы.".to_string())?;
+        let rows = self.read_rows("'Рейтинг'!A1:Z300").await?;
+        let today = moscow_report_date();
+        let use_yesterday = self.has_filled_rating_today(today);
+        let mut result = calculate_work_plan_from_rows(&rows, items, use_yesterday);
+        if let Some(obj) = result.as_object_mut() {
+            obj.insert("reportDateIso".to_string(), Value::String(today.format("%Y-%m-%d").to_string()));
+            obj.insert("reportDate".to_string(), Value::String(today.format("%d.%m").to_string()));
+            obj.insert(
+                "reportRoleIds".to_string(),
+                Value::Array(self.get_work_plan_role_ids().into_iter().map(Value::String).collect()),
+            );
+        }
+        Ok(result)
     }
 
     pub fn get_table_visual_config(&self) -> Value {
@@ -847,6 +1155,38 @@ impl GoogleSheetsService {
         };
         obj.remove("signature");
         let sheet_id = spreadsheet_id();
+        if !obj.contains_key("dayReport") {
+            let existing_dr = fs::read_to_string(self.paths.visual_config_file())
+                .ok()
+                .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
+                .and_then(|v| v.get("dayReport").cloned())
+                .filter(|v| v.is_object())
+                .or_else(|| {
+                    build_default_visual_config(&sheet_id)
+                        .get("dayReport")
+                        .cloned()
+                        .filter(|v| v.is_object())
+                });
+            if let Some(dr) = existing_dr {
+                obj.insert("dayReport".to_string(), dr);
+            }
+        }
+        if !obj.contains_key("workPlan") {
+            let existing_wp = fs::read_to_string(self.paths.visual_config_file())
+                .ok()
+                .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
+                .and_then(|v| v.get("workPlan").cloned())
+                .filter(|v| v.is_object())
+                .or_else(|| {
+                    build_default_visual_config(&sheet_id)
+                        .get("workPlan")
+                        .cloned()
+                        .filter(|v| v.is_object())
+                });
+            if let Some(wp) = existing_wp {
+                obj.insert("workPlan".to_string(), wp);
+            }
+        }
         let needs_sid = obj
             .get("spreadsheetId")
             .and_then(|v| v.as_str())
@@ -1199,71 +1539,36 @@ impl GoogleSheetsService {
         Ok((sheet_id, rows, grid))
     }
 
-    async fn apply_common_cell_updates(
+    async fn apply_common_discipline_writes(
         &self,
         sheet_id: i64,
-        updates: &[(usize, usize, String, bool, bool)],
+        writes: &[CommonDisciplineWrite],
     ) -> Result<(), String> {
-        if updates.is_empty() {
+        if writes.is_empty() {
             return Err("Нет распознанных данных для записи.".to_string());
         }
-        let token = self.get_access_token().await?;
-        let requests: Vec<Value> = updates
-            .iter()
-            .map(|(row1, col0, val, has_validation, clear_text_format)| {
-                let (cell_obj, fields) = if *has_validation && *clear_text_format {
-                    // Clear previously forced TEXT format so native dropdown chip colors apply again.
-                    (
-                        json!({
-                            "userEnteredValue": { "stringValue": val },
-                            "userEnteredFormat": {}
-                        }),
-                        "userEnteredValue,userEnteredFormat.numberFormat",
-                    )
-                } else if *has_validation {
-                    (
-                        json!({
-                            "userEnteredValue": { "stringValue": val }
-                        }),
-                        "userEnteredValue",
-                    )
-                } else {
-                    (
-                        json!({
-                            "userEnteredValue": { "stringValue": val },
-                            "userEnteredFormat": { "numberFormat": { "type": "TEXT" } }
-                        }),
-                        "userEnteredValue,userEnteredFormat.numberFormat",
-                    )
-                };
-                json!({
-                    "updateCells": {
-                        "range": {
-                            "sheetId": sheet_id,
-                            "startRowIndex": row1.saturating_sub(1),
-                            "endRowIndex": row1,
-                            "startColumnIndex": col0,
-                            "endColumnIndex": col0 + 1,
-                        },
-                        "rows": [{ "values": [cell_obj] }],
-                        "fields": fields
-                    }
-                })
-            })
-            .collect();
-        let sid = spreadsheet_id();
-        let url = format!("https://sheets.googleapis.com/v4/spreadsheets/{sid}:batchUpdate");
-        let resp = self
-            .http
-            .post(&url)
-            .bearer_auth(&token)
-            .json(&json!({ "requests": requests }))
-            .send()
-            .await
-            .map_err(|e| format!("Ошибка записи ячеек «Общей таблицы»: {e}"))?;
-        let status = resp.status();
-        let text = resp.text().await.unwrap_or_default();
-        ensure_spreadsheet_response(status, text, None)
+        let batch_requests = build_common_batch_requests(sheet_id, writes);
+        if !batch_requests.is_empty() {
+            let token = self.get_access_token().await?;
+            let sid = spreadsheet_id();
+            let url = format!("https://sheets.googleapis.com/v4/spreadsheets/{sid}:batchUpdate");
+            let resp = self
+                .http
+                .post(&url)
+                .bearer_auth(&token)
+                .json(&json!({ "requests": batch_requests }))
+                .send()
+                .await
+                .map_err(|e| format!("Ошибка записи ячеек «Общей таблицы»: {e}"))?;
+            let status = resp.status();
+            let text = resp.text().await.unwrap_or_default();
+            ensure_spreadsheet_response(status, text, None)?;
+        }
+        let validated_updates = build_validated_value_updates(writes);
+        if !validated_updates.is_empty() {
+            self.apply_value_updates(&validated_updates, "USER_ENTERED").await?;
+        }
+        Ok(())
     }
 
     pub async fn get_access_token(&self) -> Result<String, String> {
@@ -1960,14 +2265,49 @@ fn clean_roster_cell(raw: &str) -> String {
     }
 }
 
-fn is_valid_steam_id(val: &str) -> bool {
-    let clean = val.trim();
+fn strip_invisible_and_trim(raw: &str) -> String {
+    raw.chars()
+        .filter(|c| !matches!(*c, '\u{200B}' | '\u{200C}' | '\u{200D}' | '\u{FEFF}'))
+        .map(|c| match c {
+            '\u{00A0}' | '\r' | '\n' => ' ',
+            other => other,
+        })
+        .collect::<String>()
+        .trim()
+        .to_string()
+}
+
+fn canonical_steam_key(raw: &str) -> Option<String> {
+    static RE_LEGACY: OnceLock<Regex> = OnceLock::new();
+    static RE_64: OnceLock<Regex> = OnceLock::new();
+    let re_legacy = RE_LEGACY.get_or_init(|| Regex::new(r"(?i)^STEAM_[0-5]:([01]):(\d+)$").unwrap());
+    let re_64 = RE_64.get_or_init(|| Regex::new(r"^7656119(\d{10})$").unwrap());
+
+    let clean = strip_invisible_and_trim(raw);
     if clean.is_empty() {
-        return false;
+        return None;
     }
-    let re_legacy = Regex::new(r"(?i)^STEAM_[01]:[01]:\d+$").unwrap();
-    let re_64 = Regex::new(r"^7656119\d{10}$").unwrap();
-    re_legacy.is_match(clean) || re_64.is_match(clean)
+    if let Some(cap) = re_legacy.captures(&clean) {
+        let y = &cap[1];
+        let z = &cap[2];
+        return Some(format!("STEAM_0:{y}:{z}"));
+    }
+    if re_64.is_match(&clean) {
+        if let Ok(id64) = clean.parse::<u64>() {
+            const BASE: u64 = 76561197960265728;
+            if id64 >= BASE {
+                let offset = id64 - BASE;
+                let y = offset % 2;
+                let z = offset / 2;
+                return Some(format!("STEAM_0:{y}:{z}"));
+            }
+        }
+    }
+    None
+}
+
+fn is_valid_steam_id(val: &str) -> bool {
+    canonical_steam_key(val).is_some()
 }
 
 fn is_summary_text(val: &str) -> bool {
@@ -2147,48 +2487,459 @@ fn index_common_roster_rows(rows: &[Vec<String>]) -> (HashMap<String, (usize, us
         if row.is_empty() {
             continue;
         }
+        let row_has_steam = row.iter().any(|c| is_valid_steam_id(c));
         let mut header_matches = 0usize;
         let mut next_steam = steam_col;
         let mut next_warns = warns_col;
         let mut next_rep = reprimands_col;
-        for (c, raw) in row.iter().enumerate() {
-            let trimmed = raw.trim();
-            if trimmed.is_empty() || trimmed.chars().count() > 40 {
+        if !row_has_steam {
+            for (c, raw) in row.iter().enumerate() {
+                let trimmed = raw.trim();
+                if trimmed.is_empty() || trimmed.chars().count() > 40 {
+                    continue;
+                }
+                let low = trimmed.to_lowercase();
+                if low.contains("steamid") || low == "steam" || low == "стим" {
+                    next_steam = c;
+                    header_matches += 1;
+                } else if low.contains("варн") || low == "warns" {
+                    next_warns = c;
+                    header_matches += 1;
+                } else if low.contains("пред") || low == "reprimands" {
+                    next_rep = c;
+                    header_matches += 1;
+                } else if matches!(low.as_str(), "ник" | "nick") || low.contains("ранг") || low.contains("бесед") {
+                    header_matches += 1;
+                }
+            }
+            if header_matches >= 2 {
+                steam_col = next_steam;
+                warns_col = next_warns;
+                reprimands_col = next_rep;
                 continue;
             }
-            let low = trimmed.to_lowercase();
-            if low.contains("steamid") || low == "steam" || low == "стим" {
-                next_steam = c;
-                header_matches += 1;
-            } else if low.contains("варн") || low == "warns" {
-                next_warns = c;
-                header_matches += 1;
-            } else if low.contains("пред") || low == "reprimands" {
-                next_rep = c;
-                header_matches += 1;
-            } else if matches!(low.as_str(), "ник" | "nick") || low.contains("ранг") || low.contains("бесед") {
-                header_matches += 1;
-            }
-        }
-        if header_matches >= 2 {
-            steam_col = next_steam;
-            warns_col = next_warns;
-            reprimands_col = next_rep;
-            continue;
         }
 
-        let steam = cell(rows, i, steam_col).trim().to_string();
-        if !is_valid_steam_id(&steam) {
+        let steam = cell(rows, i, steam_col);
+        let Some(key) = canonical_steam_key(&steam) else {
             continue;
-        }
-        let key = steam.to_ascii_uppercase();
+        };
         if map.contains_key(&key) {
-            dupes.insert(steam);
+            dupes.insert(strip_invisible_and_trim(&steam));
         } else {
             map.insert(key, (i + 1, warns_col, reprimands_col));
         }
     }
     (map, dupes.into_iter().collect())
+}
+
+fn parse_common_discord_rows(rows: &[Vec<String>]) -> HashMap<String, CommonDiscordEntry> {
+    let mut map = HashMap::<String, CommonDiscordEntry>::new();
+    let mut steam_col = 6usize;
+    let mut discord_tag_col: Option<usize> = None;
+    let mut discord_id_col: Option<usize> = None;
+
+    for (i, row) in rows.iter().enumerate() {
+        if row.is_empty() {
+            continue;
+        }
+        let row_has_steam = row.iter().any(|c| is_valid_steam_id(c));
+        if !row_has_steam {
+            let mut header_matches = 0usize;
+            let mut next_steam = steam_col;
+            let mut next_tag: Option<usize> = None;
+            let mut next_id: Option<usize> = None;
+            for (c, raw) in row.iter().enumerate() {
+                let trimmed = strip_invisible_and_trim(raw);
+                if trimmed.is_empty() || trimmed.chars().count() > 40 {
+                    continue;
+                }
+                let low = trimmed.to_lowercase();
+                if low.contains("steamid") || low == "steam" || low == "стим" {
+                    next_steam = c;
+                    header_matches += 1;
+                } else if matches!(low.as_str(), "discordid" | "discord id" | "дс id" | "ds id") {
+                    next_id = Some(c);
+                    header_matches += 1;
+                } else if low.contains("discord") || low.contains("дискорд") || low == "ds" || low == "дс" {
+                    next_tag = Some(c);
+                    header_matches += 1;
+                } else if matches!(low.as_str(), "ник" | "nick")
+                    || low.contains("ранг")
+                    || low.contains("варн")
+                    || low.contains("бесед")
+                {
+                    header_matches += 1;
+                }
+            }
+            if header_matches >= 2 {
+                steam_col = next_steam;
+                discord_tag_col = next_tag;
+                discord_id_col = next_id;
+                continue;
+            }
+        }
+
+        let steam_raw = cell(rows, i, steam_col);
+        let Some(key) = canonical_steam_key(&steam_raw) else {
+            continue;
+        };
+        let tag_raw = discord_tag_col.map(|c| strip_invisible_and_trim(&cell(rows, i, c))).unwrap_or_default();
+        let id_raw = discord_id_col.map(|c| strip_invisible_and_trim(&cell(rows, i, c))).unwrap_or_default();
+        let entry = map.entry(key).or_default();
+        if entry.discord_tag.is_empty() && !tag_raw.is_empty() {
+            entry.discord_tag = tag_raw;
+        }
+        if entry.discord_id.is_empty() && !id_raw.is_empty() {
+            entry.discord_id = id_raw;
+        }
+    }
+    map
+}
+
+fn parse_discord_ids_sheet(rows: &[Vec<String>]) -> (HashMap<String, String>, HashMap<String, String>) {
+    let mut by_steam = HashMap::<String, String>::new();
+    let mut by_tag = HashMap::<String, String>::new();
+    let mut steam_col = 0usize;
+    let mut tag_col = 1usize;
+    let mut id_col = 2usize;
+
+    for (i, row) in rows.iter().enumerate() {
+        if row.is_empty() {
+            continue;
+        }
+        if i == 0 {
+            let mut matched = 0usize;
+            for (c, raw) in row.iter().enumerate() {
+                let low = strip_invisible_and_trim(raw).to_lowercase();
+                if low.contains("steam") {
+                    steam_col = c;
+                    matched += 1;
+                } else if low.contains("discordid") || low == "discord id" || low == "id" {
+                    id_col = c;
+                    matched += 1;
+                } else if low.contains("discord") || low.contains("tag") || low.contains("username") {
+                    tag_col = c;
+                    matched += 1;
+                }
+            }
+            if matched >= 2 {
+                continue;
+            }
+        }
+
+        let id_raw = cell(rows, i, id_col);
+        let NormalizedDiscord::Id(discord_id) = normalize_discord_input(&id_raw) else {
+            continue;
+        };
+        if let Some(steam_key) = canonical_steam_key(&cell(rows, i, steam_col)) {
+            by_steam.entry(steam_key).or_insert_with(|| discord_id.clone());
+        }
+        if let NormalizedDiscord::Tag { clean, .. } = normalize_discord_input(&cell(rows, i, tag_col)) {
+            by_tag.entry(clean.to_lowercase()).or_insert_with(|| discord_id.clone());
+        }
+    }
+    (by_steam, by_tag)
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum NormalizedDiscord {
+    Id(String),
+    Tag { clean: String, has_cyrillic: bool },
+    ScientificCorrupted,
+    Empty,
+}
+
+fn snowflake_regex() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r"^\d{17,20}$").unwrap())
+}
+
+fn normalize_role_id(raw: &str) -> String {
+    let mut s = strip_invisible_and_trim(raw);
+    if let Some(inner) = s.strip_prefix("<@&").and_then(|v| v.strip_suffix('>')) {
+        s = inner.trim().to_string();
+    }
+    if snowflake_regex().is_match(&s) {
+        s
+    } else {
+        DEFAULT_CURATOR_ROLE_ID.to_string()
+    }
+}
+
+fn normalize_discord_input(raw: &str) -> NormalizedDiscord {
+    static RE_SCI: OnceLock<Regex> = OnceLock::new();
+    let re_sci = RE_SCI.get_or_init(|| Regex::new(r"(?i)^\d+(?:[.,]\d+)?e\+?\d+$").unwrap());
+
+    let cleaned = strip_invisible_and_trim(raw);
+    if cleaned.is_empty() {
+        return NormalizedDiscord::Empty;
+    }
+    let low_raw = cleaned.to_lowercase();
+    if is_placeholder(&cleaned) || matches!(low_raw.as_str(), "нет" | "false" | "null" | "no") {
+        return NormalizedDiscord::Empty;
+    }
+    if re_sci.is_match(&cleaned) {
+        return NormalizedDiscord::ScientificCorrupted;
+    }
+    let unwrapped = if let Some(inner) = cleaned.strip_prefix("<@!").and_then(|v| v.strip_suffix('>')) {
+        inner.trim()
+    } else if let Some(inner) = cleaned.strip_prefix("<@").and_then(|v| v.strip_suffix('>')) {
+        inner.trim()
+    } else {
+        cleaned.as_str()
+    };
+    if snowflake_regex().is_match(unwrapped) {
+        return NormalizedDiscord::Id(unwrapped.to_string());
+    }
+
+    let mut tag = unwrapped.trim_start_matches('@').trim().to_string();
+    if let Some(stripped) = tag.strip_suffix("#0") {
+        tag = stripped.trim().to_string();
+    }
+    tag = tag.replace(['`', '\r', '\n'], "").trim().to_string();
+    if tag.is_empty() || is_placeholder(&tag) {
+        return NormalizedDiscord::Empty;
+    }
+    let tag_low = tag.to_lowercase();
+    if matches!(tag_low.as_str(), "everyone" | "here" | "нет" | "false" | "null") {
+        return NormalizedDiscord::Empty;
+    }
+    let has_cyrillic = tag.chars().any(|c| ('\u{0400}'..='\u{04FF}').contains(&c));
+    NormalizedDiscord::Tag { clean: tag, has_cyrillic }
+}
+
+fn sanitize_fallback_nickname(raw: &str) -> String {
+    let cleaned = strip_invisible_and_trim(raw)
+        .replace(['@', '`', '*', '\r', '\n'], "")
+        .trim()
+        .to_string();
+    if cleaned.is_empty() { "unknown".to_string() } else { cleaned }
+}
+
+fn is_junior_admin(section: &str, table_rank: &str, game_rank: &str) -> bool {
+    static RE_JUNIOR: OnceLock<Regex> = OnceLock::new();
+    let re_junior = RE_JUNIOR.get_or_init(|| Regex::new(r"(?i)^[1-4]_lvl$").unwrap());
+    let sec = strip_invisible_and_trim(section);
+    if !sec.is_empty() {
+        return sec.to_lowercase().contains("младш");
+    }
+    let rank_src = if !table_rank.trim().is_empty() {
+        table_rank.trim()
+    } else {
+        game_rank.trim()
+    };
+    re_junior.is_match(rank_src)
+}
+
+fn points_word_ru(n: i64) -> &'static str {
+    let abs = n.abs() % 100;
+    let last = abs % 10;
+    if (11..=19).contains(&abs) {
+        "баллов"
+    } else if last == 1 {
+        "балл"
+    } else if (2..=4).contains(&last) {
+        "балла"
+    } else {
+        "баллов"
+    }
+}
+
+fn parse_report_date_iso(date_iso: Option<&str>) -> Option<NaiveDate> {
+    let raw = date_iso?.trim();
+    if raw.is_empty() {
+        return None;
+    }
+    NaiveDate::parse_from_str(raw, "%Y-%m-%d").ok()
+}
+
+fn build_day_top_report(
+    results: &[Value],
+    report_date: NaiveDate,
+    settings: &DayReportSettings,
+    common_discord: &HashMap<String, CommonDiscordEntry>,
+    ids_by_steam: &HashMap<String, String>,
+    ids_by_tag: &HashMap<String, String>,
+    ids_sheet_missing: bool,
+) -> DayTopBuilt {
+    #[derive(Clone)]
+    struct Candidate {
+        row: i64,
+        steam_key: String,
+        nickname: String,
+        restart_points: i64,
+    }
+
+    let mut seen = HashSet::<String>::new();
+    let mut eligible = Vec::<Candidate>::new();
+    for item in results {
+        let row = item.get("row").and_then(|v| v.as_i64()).unwrap_or(1);
+        if row <= 0 {
+            continue;
+        }
+        let steam_raw = item.get("steamId").and_then(|v| v.as_str()).unwrap_or("");
+        let Some(steam_key) = canonical_steam_key(steam_raw) else {
+            continue;
+        };
+        if !seen.insert(steam_key.clone()) {
+            continue;
+        }
+        let section = item.get("section").and_then(|v| v.as_str()).unwrap_or("");
+        let table_rank = item.get("tableRank").and_then(|v| v.as_str()).unwrap_or("");
+        let game_rank = item.get("rank").and_then(|v| v.as_str()).unwrap_or("");
+        if !is_junior_admin(section, table_rank, game_rank) {
+            continue;
+        }
+        let restart_points = item.get("restartPoints").and_then(|v| v.as_i64()).unwrap_or(0);
+        if restart_points <= 0 {
+            continue;
+        }
+        let nickname = item
+            .get("nickname")
+            .and_then(|v| v.as_str())
+            .map(strip_invisible_and_trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| steam_key.clone());
+        eligible.push(Candidate {
+            row,
+            steam_key,
+            nickname,
+            restart_points,
+        });
+    }
+
+    let mut scores: Vec<i64> = eligible.iter().map(|c| c.restart_points).collect();
+    scores.sort_unstable_by(|a, b| b.cmp(a));
+    scores.dedup();
+    scores.truncate(3);
+
+    let date_label = report_date.format("%d.%m").to_string();
+    let date_iso = report_date.format("%Y-%m-%d").to_string();
+    let mut lines = vec![format!("## Итоги {date_label}")];
+    let mut top_json = Vec::<Value>::new();
+    let mut warnings = Vec::<String>::new();
+    let mut degraded = false;
+
+    for place in 1..=3usize {
+        let Some(&score) = scores.get(place - 1) else {
+            lines.push(format!("`{place} место:` Нет."));
+            top_json.push(json!({ "place": place, "names": "-", "score": Value::Null }));
+            continue;
+        };
+        let mut winners: Vec<&Candidate> = eligible
+            .iter()
+            .filter(|c| c.restart_points == score)
+            .collect();
+        winners.sort_by(|a, b| {
+            a.row
+                .cmp(&b.row)
+                .then_with(|| a.nickname.to_lowercase().cmp(&b.nickname.to_lowercase()))
+        });
+
+        let mut mentions = Vec::<String>::new();
+        let mut names = Vec::<String>::new();
+        for w in &winners {
+            names.push(w.nickname.clone());
+            let common = common_discord.get(&w.steam_key);
+            let direct_id = common
+                .map(|c| normalize_discord_input(&c.discord_id))
+                .unwrap_or(NormalizedDiscord::Empty);
+            let tag_parsed = common
+                .map(|c| normalize_discord_input(&c.discord_tag))
+                .unwrap_or(NormalizedDiscord::Empty);
+
+            if let NormalizedDiscord::Id(id) = direct_id {
+                mentions.push(format!("<@{id}>"));
+                continue;
+            }
+            if let NormalizedDiscord::Id(id) = &tag_parsed {
+                mentions.push(format!("<@{id}>"));
+                continue;
+            }
+            if let Some(id) = ids_by_steam.get(&w.steam_key) {
+                mentions.push(format!("<@{id}>"));
+                continue;
+            }
+            if let NormalizedDiscord::Tag { clean, .. } = &tag_parsed {
+                if let Some(id) = ids_by_tag.get(&clean.to_lowercase()) {
+                    mentions.push(format!("<@{id}>"));
+                    continue;
+                }
+            }
+
+            degraded = true;
+            match tag_parsed {
+                NormalizedDiscord::Tag { clean, has_cyrillic } => {
+                    if has_cyrillic {
+                        warnings.push(format!(
+                            "У «{}» DiscordTag «{}» содержит кириллицу, ID не найден (подставлен @тег).",
+                            w.nickname, clean
+                        ));
+                    } else {
+                        warnings.push(format!(
+                            "Не найден Discord ID для «{}» (@{}), подставлен @тег.",
+                            w.nickname, clean
+                        ));
+                    }
+                    mentions.push(format!("@{clean}"));
+                }
+                NormalizedDiscord::ScientificCorrupted => {
+                    warnings.push(format!(
+                        "У «{}» Discord ID испорчен форматом числа (E+18), подставлен ник.",
+                        w.nickname
+                    ));
+                    mentions.push(sanitize_fallback_nickname(&w.nickname));
+                }
+                NormalizedDiscord::Empty | NormalizedDiscord::Id(_) => {
+                    warnings.push(format!(
+                        "У «{}» не указан DiscordTag в «Общей таблице», подставлен ник.",
+                        w.nickname
+                    ));
+                    mentions.push(sanitize_fallback_nickname(&w.nickname));
+                }
+            }
+        }
+
+        let joined_mentions = mentions.join(" , ");
+        let word = points_word_ru(score);
+        if place == 1 {
+            let suffix = if score >= settings.reward_min_points {
+                format!("(За наградой к <@&{}>)", settings.curator_role_id)
+            } else {
+                format!("(Награда от {} баллов..)", settings.reward_min_points)
+            };
+            lines.push(format!("`1 место:` {joined_mentions} → {score} {word} {suffix}"));
+        } else {
+            lines.push(format!("`{place} место:` {joined_mentions} → {score} {word}"));
+        }
+        top_json.push(json!({
+            "place": place,
+            "names": names.join("/"),
+            "score": score,
+        }));
+    }
+
+    if degraded && ids_sheet_missing {
+        warnings.insert(
+            0,
+            format!(
+                "Лист «{}» пока не найден в таблице. Запустите синхронизацию Discord ID в GitHub Actions.",
+                settings.discord_ids_sheet
+            ),
+        );
+    }
+
+    // Intentional trailing space so curator can type mentions directly after the colon.
+    lines.push("> Преды по adm1.2: ".to_string());
+    DayTopBuilt {
+        text: lines.join("\n"),
+        date: date_label,
+        date_iso,
+        top: top_json,
+        warnings,
+        degraded,
+    }
 }
 
 // ---- Helpers & Self-Test ----
@@ -2264,6 +3015,134 @@ fn points_value(raw: &str) -> Result<Value, String> {
     Ok(Value::from(pts))
 }
 
+fn parse_points_cell(raw: &str) -> Option<i64> {
+    let mut clean = raw.trim();
+    while let Some(rest) = clean.strip_prefix('\'') {
+        clean = rest.trim_start();
+    }
+    if clean.is_empty() {
+        return None;
+    }
+    clean.parse::<i64>().ok()
+}
+
+fn parse_duration_seconds(raw: &str) -> Option<i64> {
+    let mut clean = raw.trim();
+    while let Some(rest) = clean.strip_prefix('\'') {
+        clean = rest.trim_start();
+    }
+    if clean.is_empty() {
+        return None;
+    }
+    let parts: Vec<&str> = clean.split(':').collect();
+    match parts.as_slice() {
+        [h_s, m_s, s_s] => {
+            if m_s.len() != 2 || s_s.len() != 2 {
+                return None;
+            }
+            let h: i64 = h_s.parse().ok()?;
+            let m: i64 = m_s.parse().ok()?;
+            let s: i64 = s_s.parse().ok()?;
+            if m > 59 || s > 59 || h < 0 {
+                return None;
+            }
+            Some(h * 3600 + m * 60 + s)
+        }
+        [h_s, m_s] => {
+            if m_s.len() != 2 {
+                return None;
+            }
+            let h: i64 = h_s.parse().ok()?;
+            let m: i64 = m_s.parse().ok()?;
+            if m > 59 || h < 0 {
+                return None;
+            }
+            Some(h * 3600 + m * 60)
+        }
+        _ => None,
+    }
+}
+
+fn format_hours_hm(total_secs: i64) -> String {
+    let total_min = total_secs.max(0) / 60;
+    format!("{}:{:02}", total_min / 60, total_min % 60)
+}
+
+fn calculate_work_plan_from_rows(
+    rows: &[Vec<String>],
+    items: &[Value],
+    use_yesterday_baseline: bool,
+) -> Value {
+    let entries = parse_smart_rating_rows(rows);
+    let roster_count = entries.len();
+    let mut by_row: HashMap<usize, usize> = HashMap::new();
+    let mut by_steam: HashMap<String, usize> = HashMap::new();
+    for (idx, entry) in entries.iter().enumerate() {
+        by_row.insert(entry.row, idx);
+        if let Some(key) = canonical_steam_key(&entry.steam_id) {
+            by_steam.insert(key, idx);
+        }
+    }
+
+    let mut seen_rows = HashSet::<usize>::new();
+    let mut total_points: i64 = 0;
+    let mut total_hours_sec: i64 = 0;
+    let mut matched_count: usize = 0;
+    let mut points_matched: usize = 0;
+    let mut hours_matched: usize = 0;
+
+    for item in items {
+        let row_num = item.get("row").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+        let entry_idx = by_row.get(&row_num).copied().or_else(|| {
+            let sid = item.get("steamId").and_then(|v| v.as_str()).unwrap_or("");
+            canonical_steam_key(sid).and_then(|k| by_steam.get(&k).copied())
+        });
+        let Some(idx) = entry_idx else { continue };
+        let entry = &entries[idx];
+        if !seen_rows.insert(entry.row) {
+            continue;
+        }
+        matched_count += 1;
+        let base_col = if use_yesterday_baseline {
+            entry.slot.yesterday_col
+        } else {
+            entry.slot.today_col
+        };
+
+        if let Some(points_row) = entry.slot.points_row {
+            let base_raw = cell(rows, points_row - 1, base_col);
+            if let (Some(base_pts), Some(new_pts)) = (
+                parse_points_cell(&base_raw),
+                item.get("totalPoints").and_then(|v| v.as_i64()),
+            ) {
+                total_points += (new_pts - base_pts).max(0);
+                points_matched += 1;
+            }
+        }
+
+        let base_h_raw = cell(rows, entry.slot.hours_row - 1, base_col);
+        let new_h_raw = item.get("hours").and_then(|v| v.as_str()).unwrap_or("");
+        if let (Some(base_sec), Some(new_sec)) = (
+            parse_duration_seconds(&base_h_raw),
+            parse_duration_seconds(new_h_raw),
+        ) {
+            total_hours_sec += (new_sec - base_sec).max(0);
+            hours_matched += 1;
+        }
+    }
+
+    json!({
+        "points": total_points,
+        "hoursSec": total_hours_sec,
+        "hoursFormatted": format_hours_hm(total_hours_sec),
+        "matchedCount": matched_count,
+        "pointsMatched": points_matched,
+        "hoursMatched": hours_matched,
+        "rosterCount": roster_count,
+        "baseline": if use_yesterday_baseline { "yesterday" } else { "today" },
+    })
+}
+
 fn infer_undo_cell_kind(cell_item: &UndoCell) -> &'static str {
     if let Some(kind) = cell_item.kind.as_deref() {
         match kind {
@@ -2335,9 +3214,13 @@ fn try_discipline_count(root: &Value, name: &str) -> Option<i64> {
     if (0..=3).contains(&n) { Some(n) } else { None }
 }
 
-fn moscow_yesterday() -> NaiveDate {
+fn moscow_report_date_from(utc_now: DateTime<Utc>) -> NaiveDate {
     let msk = FixedOffset::east_opt(3 * 3600).unwrap();
-    (Utc::now().with_timezone(&msk).date_naive()) - ChronoDuration::days(1)
+    (utc_now.with_timezone(&msk) - ChronoDuration::hours(12)).date_naive()
+}
+
+fn moscow_report_date() -> NaiveDate {
+    moscow_report_date_from(Utc::now())
 }
 
 fn ensure_spreadsheet_response(status: StatusCode, body: String, range: Option<&str>) -> Result<(), String> {
@@ -2521,5 +3404,271 @@ mod undo_tests {
         assert_eq!(match_dropdown_option(&opts, 2), Some("2 / 3".to_string()));
         assert_eq!(match_dropdown_option(&opts, 3), Some("'3/3".to_string()));
         assert_eq!(match_dropdown_option(&opts, 4), None);
+    }
+
+    #[test]
+    fn common_discipline_writes_route_validated_to_user_entered_and_plain_to_text() {
+        let writes = vec![
+            CommonDisciplineWrite {
+                row1: 5,
+                col0: 10,
+                range: "'Общая таблица'!K5".to_string(),
+                value: "2/3".to_string(),
+                has_validation: true,
+                has_text_format: true,
+            },
+            CommonDisciplineWrite {
+                row1: 5,
+                col0: 10,
+                range: "'Общая таблица'!K5".to_string(),
+                value: "2/3".to_string(),
+                has_validation: true,
+                has_text_format: true,
+            },
+            CommonDisciplineWrite {
+                row1: 6,
+                col0: 11,
+                range: "'Общая таблица'!L6".to_string(),
+                value: "1/3".to_string(),
+                has_validation: true,
+                has_text_format: false,
+            },
+            CommonDisciplineWrite {
+                row1: 7,
+                col0: 11,
+                range: "'Общая таблица'!L7".to_string(),
+                value: "3/3".to_string(),
+                has_validation: false,
+                has_text_format: false,
+            },
+        ];
+
+        let batch = build_common_batch_requests(42, &writes);
+        assert_eq!(batch.len(), 2);
+        assert!(batch[0].get("repeatCell").is_some());
+        assert_eq!(
+            batch[0].pointer("/repeatCell/fields").and_then(|v| v.as_str()),
+            Some("userEnteredFormat.numberFormat")
+        );
+        assert_eq!(
+            batch[0].pointer("/repeatCell/range/startRowIndex").and_then(|v| v.as_u64()),
+            Some(4)
+        );
+        assert!(batch[1].get("updateCells").is_some());
+        assert_eq!(
+            batch[1]
+                .pointer("/updateCells/rows/0/values/0/userEnteredValue/stringValue")
+                .and_then(|v| v.as_str()),
+            Some("3/3")
+        );
+        assert_eq!(
+            batch[1]
+                .pointer("/updateCells/rows/0/values/0/userEnteredFormat/numberFormat/type")
+                .and_then(|v| v.as_str()),
+            Some("TEXT")
+        );
+
+        let validated = build_validated_value_updates(&writes);
+        assert_eq!(validated.len(), 3);
+        assert_eq!(validated[0].get("range").and_then(|v| v.as_str()), Some("'Общая таблица'!K5"));
+        assert_eq!(validated[0].pointer("/values/0/0").and_then(|v| v.as_str()), Some("2/3"));
+        assert_eq!(validated[2].get("range").and_then(|v| v.as_str()), Some("'Общая таблица'!L6"));
+        assert_eq!(validated[2].pointer("/values/0/0").and_then(|v| v.as_str()), Some("1/3"));
+    }
+
+    #[test]
+    fn canonical_steam_key_normalizes_legacy_steam64_and_invisible_chars() {
+        let legacy0 = canonical_steam_key("STEAM_0:1:123456").unwrap();
+        let legacy1 = canonical_steam_key("steam_1:1:123456\u{200B}").unwrap();
+        let id64_num = 76561197960265728u64 + 123456 * 2 + 1;
+        let from64 = canonical_steam_key(&format!("\u{FEFF}{id64_num}\u{00A0}")).unwrap();
+        assert_eq!(legacy0, "STEAM_0:1:123456");
+        assert_eq!(legacy1, "STEAM_0:1:123456");
+        assert_eq!(from64, "STEAM_0:1:123456");
+        assert!(canonical_steam_key("not-a-steam-id").is_none());
+    }
+
+    #[test]
+    fn moscow_report_date_uses_noon_boundary() {
+        let parse_utc = |s: &str| DateTime::parse_from_rfc3339(s).unwrap().with_timezone(&Utc);
+        // 11:59 MSK (08:59 UTC) -> previous day
+        assert_eq!(
+            moscow_report_date_from(parse_utc("2026-07-13T08:59:00Z")),
+            NaiveDate::from_ymd_opt(2026, 7, 12).unwrap()
+        );
+        // 12:00 MSK (09:00 UTC) -> same day
+        assert_eq!(
+            moscow_report_date_from(parse_utc("2026-07-13T09:00:00Z")),
+            NaiveDate::from_ymd_opt(2026, 7, 13).unwrap()
+        );
+        // 23:58 MSK (20:58 UTC) -> same day
+        assert_eq!(
+            moscow_report_date_from(parse_utc("2026-07-12T20:58:00Z")),
+            NaiveDate::from_ymd_opt(2026, 7, 12).unwrap()
+        );
+        // 00:02 MSK (21:02 UTC prev day) -> previous day
+        assert_eq!(
+            moscow_report_date_from(parse_utc("2026-07-12T21:02:00Z")),
+            NaiveDate::from_ymd_opt(2026, 7, 12).unwrap()
+        );
+        // Year rollover: 01.01.2027 02:00 MSK -> 31.12.2026
+        assert_eq!(
+            moscow_report_date_from(parse_utc("2026-12-31T23:00:00Z")),
+            NaiveDate::from_ymd_opt(2026, 12, 31).unwrap()
+        );
+    }
+
+    #[test]
+    fn parse_common_discord_rows_handles_shifted_headers_and_false_header_guard() {
+        let s = |v: &str| v.to_string();
+        let rows = vec![
+            vec![s("#"), s("Ранг"), s("Ник"), s("SteamID"), s("DiscordTag"), s("Варны")],
+            vec![s("1"), s("6_lvl"), s("Senior"), s("STEAM_0:0:100"), s("senior_tag"), s("0/3")],
+            vec![s("#"), s("Ранг"), s("Причина"), s("Ник"), s("SteamID"), s("Возраст"), s("DiscordTag"), s("DiscordID")],
+            vec![s("2"), s("2_lvl"), s("предупредил о собрании"), s("Junior"), s("STEAM_0:1:200"), s("19"), s("@junior_tag"), s("123456789012345678")],
+        ];
+        let parsed = parse_common_discord_rows(&rows);
+        assert_eq!(parsed.get("STEAM_0:0:100").unwrap().discord_tag, "senior_tag");
+        assert_eq!(parsed.get("STEAM_0:1:200").unwrap().discord_tag, "@junior_tag");
+        assert_eq!(parsed.get("STEAM_0:1:200").unwrap().discord_id, "123456789012345678");
+    }
+
+    #[test]
+    fn normalize_discord_input_handles_edge_cases() {
+        assert_eq!(
+            normalize_discord_input("<@!123456789012345678>"),
+            NormalizedDiscord::Id("123456789012345678".to_string())
+        );
+        assert_eq!(
+            normalize_discord_input("@@CoolUser#0"),
+            NormalizedDiscord::Tag { clean: "CoolUser".to_string(), has_cyrillic: false }
+        );
+        assert_eq!(
+            normalize_discord_input("pаvel"),
+            NormalizedDiscord::Tag { clean: "pаvel".to_string(), has_cyrillic: true }
+        );
+        assert_eq!(
+            normalize_discord_input("1.27304E+18"),
+            NormalizedDiscord::ScientificCorrupted
+        );
+        assert_eq!(normalize_discord_input("-"), NormalizedDiscord::Empty);
+        assert_eq!(normalize_discord_input("нет"), NormalizedDiscord::Empty);
+        assert_eq!(normalize_discord_input("@everyone"), NormalizedDiscord::Empty);
+    }
+
+    #[test]
+    fn build_day_top_report_formats_reward_threshold_ties_and_fallbacks() {
+        let settings = DayReportSettings::default();
+        let day = NaiveDate::from_ymd_opt(2026, 7, 12).unwrap();
+        let mut common = HashMap::new();
+        common.insert(
+            "STEAM_0:0:1".to_string(),
+            CommonDiscordEntry { discord_tag: "first_u".to_string(), discord_id: String::new() },
+        );
+        common.insert(
+            "STEAM_0:0:2".to_string(),
+            CommonDiscordEntry { discord_tag: "second_u".to_string(), discord_id: String::new() },
+        );
+        common.insert(
+            "STEAM_0:0:3".to_string(),
+            CommonDiscordEntry { discord_tag: "missing_u".to_string(), discord_id: String::new() },
+        );
+        let mut ids_by_tag = HashMap::new();
+        ids_by_tag.insert("first_u".to_string(), "823911119021146132".to_string());
+        ids_by_tag.insert("second_u".to_string(), "784448051501989900".to_string());
+
+        let results = vec![
+            json!({"row": 10, "steamId": "STEAM_0:0:1", "nickname": "First", "section": "Младшая администрация", "rank": "2_lvl", "restartPoints": 95}),
+            json!({"row": 11, "steamId": "STEAM_0:0:2", "nickname": "Second", "section": "Младшая администрация", "rank": "1_lvl", "restartPoints": 88}),
+            json!({"row": 12, "steamId": "STEAM_0:0:3", "nickname": "ThirdA", "section": "Младшая администрация", "rank": "3_lvl", "restartPoints": 80}),
+            json!({"row": 13, "steamId": "STEAM_0:0:4", "nickname": "ThirdB", "section": "Младшая администрация", "rank": "3_lvl", "restartPoints": 80}),
+            json!({"row": 14, "steamId": "STEAM_0:0:5", "nickname": "Senior", "section": "Старшая администрация", "rank": "2_lvl", "restartPoints": 500}),
+        ];
+        let mut ids_by_steam = HashMap::new();
+        ids_by_steam.insert("STEAM_0:0:4".to_string(), "983728402789970010".to_string());
+
+        let built_under = build_day_top_report(&results, day, &settings, &common, &ids_by_steam, &ids_by_tag, false);
+        assert!(built_under.degraded);
+        assert_eq!(built_under.warnings.len(), 1);
+        assert!(built_under.text.starts_with("## Итоги 12.07\n"));
+        assert!(built_under.text.contains("`1 место:` <@823911119021146132> → 95 баллов (Награда от 100 баллов..)"));
+        assert!(built_under.text.contains("`2 место:` <@784448051501989900> → 88 баллов"));
+        assert!(built_under.text.contains("`3 место:` @missing_u , <@983728402789970010> → 80 баллов"));
+        assert!(!built_under.text.contains("Senior"));
+        assert!(built_under.text.ends_with("> Преды по adm1.2: "));
+
+        let results_over = vec![
+            json!({"row": 10, "steamId": "STEAM_0:0:1", "nickname": "First", "section": "Младшая администрация", "rank": "2_lvl", "restartPoints": 100}),
+        ];
+        let built_over = build_day_top_report(&results_over, day, &settings, &common, &ids_by_steam, &ids_by_tag, false);
+        assert!(!built_over.degraded);
+        assert!(built_over.text.contains("`1 место:` <@823911119021146132> → 100 баллов (За наградой к <@&1273038671997698122>)"));
+        assert!(built_over.text.contains("`2 место:` Нет."));
+        assert!(built_over.text.contains("`3 место:` Нет."));
+    }
+
+    fn make_work_plan_test_rows() -> Vec<Vec<String>> {
+        let row = |vals: &[&str]| vals.iter().map(|s| (*s).to_string()).collect::<Vec<String>>();
+        vec![
+            row(&["", "Ранг", "Ник", "SteamID", "", "", "", "", "", "", "", "", "", "Вчера", "Сегодня"]),
+            row(&["Младшая администрация"]),
+            row(&["", "2_lvl", "JuniorOne", "STEAM_0:0:101", "", "", "", "", "", "", "", "", "Б", "100", "120"]),
+            row(&["", "", "", "", "", "", "", "", "", "", "", "", "Ч", "10:00:00", "12:30:00"]),
+            row(&["", "1_lvl", "Newbie", "STEAM_0:0:102", "", "", "", "", "", "", "", "", "Б", "", ""]),
+            row(&["", "", "", "", "", "", "", "", "", "", "", "", "Ч", "5:00:00", ""]),
+            row(&["Старшая администрация"]),
+            row(&["", "5_lvl", "SeniorOne", "STEAM_0:0:201", "", "", "", "", "", "", "", "", "Б", "500", "510"]),
+            row(&["", "", "", "", "", "", "", "", "", "", "", "", "Ч", "100:00:00", "101:15:00"]),
+        ]
+    }
+
+    #[test]
+    fn parse_points_and_duration_cells() {
+        assert_eq!(parse_points_cell("  '125 "), Some(125));
+        assert_eq!(parse_points_cell(""), None);
+        assert_eq!(parse_points_cell("abc"), None);
+        assert_eq!(parse_duration_seconds("12:34:56"), Some(12 * 3600 + 34 * 60 + 56));
+        assert_eq!(parse_duration_seconds("'100:05"), Some(100 * 3600 + 5 * 60));
+        assert_eq!(parse_duration_seconds("10:75:00"), None);
+        assert_eq!(parse_duration_seconds(""), None);
+        assert_eq!(format_hours_hm(39 * 3600 + 19 * 60 + 59), "39:19");
+        assert_eq!(format_hours_hm(18 * 3600 + 7 * 60), "18:07");
+    }
+
+    #[test]
+    fn calculate_work_plan_dry_run_before_fill() {
+        let rows = make_work_plan_test_rows();
+        let items = vec![
+            json!({"row": 3, "steamId": "STEAM_0:0:101", "totalPoints": 150, "hours": "14:00:00"}),
+            // Duplicate item must not double-count.
+            json!({"row": 3, "steamId": "STEAM_0:0:101", "totalPoints": 150, "hours": "14:00:00"}),
+            // Blank baseline cell must be skipped.
+            json!({"row": 5, "steamId": "STEAM_0:0:102", "totalPoints": 900, "hours": "20:00:00"}),
+            // Senior included, negative delta clamped to 0.
+            json!({"row": 8, "steamId": "STEAM_0:0:201", "totalPoints": 505, "hours": "102:45:00"}),
+        ];
+        let res = calculate_work_plan_from_rows(&rows, &items, false);
+        assert_eq!(res["points"], 30);
+        assert_eq!(res["hoursSec"], 3 * 3600);
+        assert_eq!(res["hoursFormatted"], "3:00");
+        assert_eq!(res["matchedCount"], 3);
+        assert_eq!(res["pointsMatched"], 2);
+        assert_eq!(res["hoursMatched"], 2);
+        assert_eq!(res["rosterCount"], 3);
+        assert_eq!(res["baseline"], "today");
+    }
+
+    #[test]
+    fn calculate_work_plan_after_fill_uses_yesterday() {
+        let rows = make_work_plan_test_rows();
+        let items = vec![
+            json!({"row": 3, "steamId": "STEAM_0:0:101", "totalPoints": 120, "hours": "12:30:00"}),
+            json!({"row": 8, "steamId": "STEAM_0:0:201", "totalPoints": 510, "hours": "101:15:00"}),
+        ];
+        let res = calculate_work_plan_from_rows(&rows, &items, true);
+        assert_eq!(res["points"], 30);
+        assert_eq!(res["hoursSec"], 3 * 3600 + 45 * 60);
+        assert_eq!(res["hoursFormatted"], "3:45");
+        assert_eq!(res["baseline"], "yesterday");
     }
 }

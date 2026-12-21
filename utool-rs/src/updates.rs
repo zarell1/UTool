@@ -694,7 +694,7 @@ impl ConfigUpdateService {
     pub async fn check_for_config_update(&self, ignore_dismissed: bool) -> ConfigUpdateStatus {
         match self.fetch_remote_config_text().await {
             Some(raw) if !raw.trim().is_empty() => {
-                self.evaluate_remote_config(&raw, ignore_dismissed)
+                self.evaluate_remote_config(&raw, ignore_dismissed, true)
                     .unwrap_or_else(|_| self.update_up_to_date_status())
             }
             _ => self.update_up_to_date_status(),
@@ -824,9 +824,10 @@ impl ConfigUpdateService {
         &self,
         remote_raw: &str,
         ignore_dismissed: bool,
+        require_signature: bool,
     ) -> Result<ConfigUpdateStatus, String> {
         let (clean_json, remote_version, remote_note, remote_updated_at) =
-            validate_and_normalize_remote_config(remote_raw)?;
+            validate_and_normalize_remote_config(remote_raw, require_signature)?;
         let remote_val: Value = serde_json::from_str(&clean_json).map_err(|e| e.to_string())?;
         let local_val = self.read_local_doc();
 
@@ -928,6 +929,12 @@ impl ConfigUpdateService {
         if let Ok(env_url) = std::env::var("UTOOL_CONFIG_UPDATE_URL") {
             let trimmed = env_url.trim();
             if !trimmed.is_empty() {
+                let allowed = trimmed.starts_with("https://")
+                    || trimmed.starts_with("http://127.0.0.1")
+                    || trimmed.starts_with("http://localhost");
+                if !allowed {
+                    return None;
+                }
                 return self.try_download_text(trimmed).await.0;
             }
         }
@@ -999,6 +1006,7 @@ impl ConfigUpdateService {
 
 fn validate_and_normalize_remote_config(
     raw: &str,
+    require_signature: bool,
 ) -> Result<(String, Option<String>, Option<String>, Option<String>), String> {
     let root: Value = serde_json::from_str(raw).map_err(|e| format!("Некорректный JSON конфигурации: {e}"))?;
     let Some(obj) = root.as_object() else {
@@ -1010,7 +1018,16 @@ fn validate_and_normalize_remote_config(
     if !has_sheets && !has_sections && !has_blocks {
         return Err("Конфигурация не содержит описания листов или секций.".to_string());
     }
-    if obj.get("signature").map_or(false, |v| v.is_string()) && !verify_signed_json(&root) {
+    let has_sig = obj
+        .get("signature")
+        .and_then(|v| v.as_str())
+        .map(|s| !s.trim().is_empty())
+        .unwrap_or(false);
+    if require_signature {
+        if !has_sig || !verify_signed_json(&root) {
+            return Err("Подпись конфигурации отсутствует или недействительна.".to_string());
+        }
+    } else if has_sig && !verify_signed_json(&root) {
         return Err("Подпись конфигурации недействительна.".to_string());
     }
 
@@ -1044,7 +1061,7 @@ pub fn compute_sections_fingerprint(root: &Value) -> String {
     }
     out.insert("sheets".into(), Value::Object(sheets_out));
 
-    for top_key in ["sections", "manualBlocks", "rosterDiscovery"] {
+    for top_key in ["sections", "manualBlocks", "rosterDiscovery", "dayReport", "workPlan"] {
         if let Some(v) = obj.get(top_key) {
             if v.is_object() || v.is_array() {
                 out.insert(top_key.into(), canonicalize_value(v, None));
@@ -1178,6 +1195,28 @@ fn build_changed_sheets(local_root: Option<&Value>, remote_root: &Value) -> Vec<
             changed.push(name);
         }
     }
+    let l_report = local_root
+        .and_then(|r| r.get("dayReport"))
+        .filter(|v| v.is_object())
+        .map(|v| canonicalize_value(v, None));
+    let r_report = remote_root
+        .get("dayReport")
+        .filter(|v| v.is_object())
+        .map(|v| canonicalize_value(v, None));
+    if l_report != r_report && (l_report.is_some() || r_report.is_some()) {
+        changed.push("Итоги дня".to_string());
+    }
+    let l_plan = local_root
+        .and_then(|r| r.get("workPlan"))
+        .filter(|v| v.is_object())
+        .map(|v| canonicalize_value(v, None));
+    let r_plan = remote_root
+        .get("workPlan")
+        .filter(|v| v.is_object())
+        .map(|v| canonicalize_value(v, None));
+    if l_plan != r_plan && (l_plan.is_some() || r_plan.is_some()) {
+        changed.push("План работы".to_string());
+    }
     changed
 }
 
@@ -1226,7 +1265,7 @@ pub fn run_config_update_self_test() -> Result<(), String> {
             }
           }
         }"#;
-        let same_res = svc.evaluate_remote_config(same_remote, false)?;
+        let same_res = svc.evaluate_remote_config(same_remote, false, false)?;
         if same_res.available || same_res.should_notify {
             return Err("ConfigSelfTest failed: equivalent sections triggered update.".to_string());
         }
@@ -1267,7 +1306,7 @@ pub fn run_config_update_self_test() -> Result<(), String> {
             }
           }
         }"#;
-        let changed_res = svc.evaluate_remote_config(changed_remote, false)?;
+        let changed_res = svc.evaluate_remote_config(changed_remote, false, false)?;
         if !changed_res.available
             || !changed_res.should_notify
             || !changed_res.changed_sheets.contains(&"Рейтинг".to_string())
@@ -1280,7 +1319,7 @@ pub fn run_config_update_self_test() -> Result<(), String> {
             return Err("ConfigSelfTest failed: dismiss did not suppress notification.".to_string());
         }
 
-        let recheck = svc.evaluate_remote_config(changed_remote, false)?;
+        let recheck = svc.evaluate_remote_config(changed_remote, false, false)?;
         if recheck.should_notify || !recheck.available {
             return Err("ConfigSelfTest failed: dismissed hash re-notified.".to_string());
         }
@@ -1295,14 +1334,18 @@ pub fn run_config_update_self_test() -> Result<(), String> {
             }
           }
         }"#;
-        let newer_res = svc.evaluate_remote_config(newer_remote, false)?;
+        let newer_res = svc.evaluate_remote_config(newer_remote, false, false)?;
         if !newer_res.available || !newer_res.should_notify || newer_res.dismissed {
             return Err("ConfigSelfTest failed: newer hash did not notify.".to_string());
         }
 
         let bad_sig = r#"{"spreadsheetId":"sheet-1","sheets":{},"signature":"AAAA"}"#;
-        if validate_and_normalize_remote_config(bad_sig).is_ok() {
+        if validate_and_normalize_remote_config(bad_sig, true).is_ok() {
             return Err("ConfigSelfTest failed: invalid signature accepted.".to_string());
+        }
+        let no_sig = r#"{"spreadsheetId":"sheet-1","sheets":{}}"#;
+        if validate_and_normalize_remote_config(no_sig, true).is_ok() {
+            return Err("ConfigSelfTest failed: missing signature accepted.".to_string());
         }
 
         svc.apply_config_update()?;
@@ -1388,5 +1431,26 @@ mod config_sync_tests {
 
         let bad_sig = r#"{"version":"1.0.100.0","signature":"AAAA","package":{"url":"https://example.com/a.zip","size":10,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}"#;
         assert!(parse_and_verify_manifest(bad_sig).is_err());
+    }
+
+    #[test]
+    fn remote_config_requires_signature_and_tracks_day_report() {
+        let unsigned = r#"{"spreadsheetId":"","sheets":{"Рейтинг":{"sources":[],"targets":[]}}}"#;
+        assert!(validate_and_normalize_remote_config(unsigned, true).is_err());
+        let null_sig = r#"{"spreadsheetId":"","sheets":{"Рейтинг":{"sources":[],"targets":[]}},"signature":null}"#;
+        assert!(validate_and_normalize_remote_config(null_sig, true).is_err());
+        let bad_sig = r#"{"spreadsheetId":"","sheets":{"Рейтинг":{"sources":[],"targets":[]}},"signature":"AAAA"}"#;
+        assert!(validate_and_normalize_remote_config(bad_sig, true).is_err());
+
+        let local = json!({
+            "sheets": { "Рейтинг": { "sources": [], "targets": [] } },
+            "dayReport": { "curatorRoleId": "111111111111111111", "rewardMinPoints": 100 }
+        });
+        let remote = json!({
+            "sheets": { "Рейтинг": { "sources": [], "targets": [] } },
+            "dayReport": { "curatorRoleId": "1273038671997698122", "rewardMinPoints": 100 }
+        });
+        assert_ne!(compute_sections_fingerprint(&local), compute_sections_fingerprint(&remote));
+        assert_eq!(build_changed_sheets(Some(&local), &remote), vec!["Итоги дня".to_string()]);
     }
 }

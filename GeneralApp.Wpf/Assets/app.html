@@ -903,6 +903,191 @@
     .automation-console-line time { color: #55555a; }
     .automation-console-line b { color: #ededed; font-weight: 500; }
     .automation-console-line.warn b { color: #8d8d92; text-decoration: underline; text-decoration-color: #444448; text-underline-offset: 3px; }
+    .auto-idle-line {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      padding: 4px 0;
+      color: #7c7c86;
+      font: 400 13px/1.45 var(--font-ui);
+    }
+    .auto-morph-svg {
+      display: block;
+      width: 26px;
+      height: 16px;
+      flex-shrink: 0;
+      overflow: visible;
+      color: #8c8c96;
+    }
+    .auto-morph-svg .morph-dots,
+    .auto-morph-svg .morph-prompt {
+      transform-box: fill-box;
+      transform-origin: center;
+      transition: opacity 220ms cubic-bezier(.22,.8,.25,1), transform 220ms cubic-bezier(.22,.8,.25,1);
+    }
+    .auto-morph-svg .morph-dots circle {
+      fill: currentColor;
+      stroke: none;
+      opacity: 0.38;
+      transform-box: fill-box;
+      transform-origin: center;
+      transition: transform 250ms cubic-bezier(.35, 0, .25, 1), opacity 250ms ease;
+    }
+    .auto-morph-svg.is-running .morph-dots {
+      opacity: 1;
+      transform: scale(1);
+    }
+    .auto-morph-svg.is-running .morph-prompt {
+      opacity: 0;
+      transform: scale(0.72);
+    }
+    .auto-morph-svg:not(.is-running) .morph-dots {
+      opacity: 0;
+      transform: scale(0.55);
+    }
+    .auto-morph-svg:not(.is-running) .morph-prompt {
+      opacity: 1;
+      transform: scale(1);
+    }
+    .auto-morph-svg.is-running { color: #e4e4ec; }
+    .auto-morph-svg.is-done { color: #8c8c96; }
+    .auto-morph-svg.is-warn { color: #d9bc82; }
+    .auto-morph-svg.is-error { color: #e48888; }
+    .auto-run {
+      margin: 0;
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+    }
+    .auto-run-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      max-width: 100%;
+      padding: 4px 0;
+      border: 0;
+      background: transparent;
+      color: #b4b4be;
+      font: 400 13px/1.4 var(--font-ui);
+      text-align: left;
+      cursor: pointer;
+      transition: color 140ms ease;
+    }
+    .auto-run-toggle:hover {
+      color: #ededf2;
+    }
+    .auto-run-toggle:focus-visible {
+      outline: 2px solid #d4d4dc;
+      outline-offset: -1px;
+    }
+    .auto-run.is-running > .auto-run-toggle { color: #e4e4ec; }
+    .auto-run.is-warn > .auto-run-toggle { color: #d9bc82; }
+    .auto-run.is-error > .auto-run-toggle { color: #e48888; }
+    .auto-run-chevron,
+    .auto-step-chevron {
+      width: 13px;
+      height: 13px;
+      display: block;
+      flex-shrink: 0;
+      color: #6f6f7a;
+      transition: transform 150ms ease, color 140ms ease;
+    }
+    .auto-step.is-empty > .auto-step-toggle .auto-step-chevron { display: none; }
+    .auto-step.is-empty > .auto-step-toggle { cursor: default; }
+    .auto-step.is-empty > .auto-step-toggle:hover { background: transparent; color: #9c9ca8; }
+    .auto-run.is-open > .auto-run-toggle .auto-run-chevron,
+    .auto-step.is-open > .auto-step-toggle .auto-step-chevron {
+      transform: rotate(90deg);
+      color: #d0d0d8;
+    }
+    .auto-run-label {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-weight: 400;
+    }
+    .auto-run-meta,
+    .auto-step-meta {
+      color: #70707a;
+      font-size: 12px;
+      font-weight: 400;
+      white-space: nowrap;
+      flex-shrink: 0;
+      font-variant-numeric: tabular-nums;
+    }
+    .auto-step-meta:empty { display: none; }
+    .auto-step.is-warn .auto-step-meta { color: #cbb07a; }
+    .auto-step.is-error .auto-step-meta { color: #df8282; }
+    .auto-run-body {
+      display: none;
+      margin: 2px 0 6px 0;
+      padding: 2px 0 2px 34px;
+    }
+    .auto-run.is-open > .auto-run-body { display: block; }
+    .auto-step { margin: 1px 0; }
+    .auto-step-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      max-width: 100%;
+      padding: 3px 0;
+      border: 0;
+      background: transparent;
+      color: #9c9ca8;
+      font: 400 12.5px/1.4 var(--font-ui);
+      text-align: left;
+      cursor: pointer;
+      transition: color 140ms ease;
+    }
+    .auto-step-toggle:hover {
+      color: #e4e4ec;
+    }
+    .auto-step-toggle:focus-visible {
+      outline: 2px solid #d4d4dc;
+      outline-offset: -1px;
+    }
+    .auto-step.is-warn > .auto-step-toggle { color: #d9bc82; }
+    .auto-step.is-error > .auto-step-toggle { color: #e48888; }
+    .auto-step-title {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .auto-step-items {
+      display: none;
+      max-height: 185px;
+      overflow-y: auto;
+      margin: 2px 0 6px 34px;
+      padding: 2px 0;
+    }
+    .auto-step.is-open > .auto-step-items { display: block; }
+    .auto-step-line {
+      color: #8a8a96;
+      font: 400 11.5px/1.6 "Cascadia Mono", Consolas, monospace;
+      word-break: break-word;
+    }
+    .auto-step-line.warn { color: #d9bc82; }
+    .auto-step-line.error { color: #e48888; }
+    .auto-event {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      padding: 3px 0;
+      color: #b4b4be;
+      font: 400 13px/1.45 var(--font-ui);
+    }
+    .auto-event.warn { color: #d9bc82; }
+    .auto-event.error { color: #e48888; }
+    .auto-event-text { min-width: 0; overflow-wrap: anywhere; }
+    .auto-action-error {
+      margin: 2px 0 4px 35px;
+      color: #e48888;
+      font: 400 12px/1.5 var(--font-ui);
+      word-break: break-word;
+    }
     .automation-console-cursor::after { content: ''; display: inline-block; width: 6px; height: 12px; margin-left: 5px; vertical-align: -2px; background: #888; animation: terminalBlink 1s steps(1) infinite; }
     .day-top { display: grid; gap: 8px; padding: 12px; }
     .day-top-row { display: grid; grid-template-columns: 28px 1fr auto; align-items: center; gap: 9px; padding: 11px 10px; border: 1px solid #242427; border-radius: 10px; background: #151517; }
@@ -1617,11 +1802,59 @@
     }
     .console-chrome .rating-panel-head { background: transparent; }
     .rating-dashboard > aside .rating-panel-head,
+    .rating-dashboard > aside .day-top-datebar,
     .rating-dashboard > aside .day-top { margin-left: 14px; }
+    .day-top-datebar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      height: 32px;
+      padding: 0 8px;
+      border-bottom: 1px solid #1c1c1e;
+      background: #0d0d0f;
+    }
+    .day-top-date-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 24px;
+      height: 22px;
+      padding: 0;
+      border: 1px solid #26262a;
+      border-radius: 6px;
+      background: #121214;
+      color: #c8c8d0;
+      font-size: 12px;
+      line-height: 1;
+      cursor: pointer;
+      transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+    }
+    .day-top-date-btn:hover:not(:disabled) {
+      background: #1d1d21;
+      border-color: #3a3a40;
+      color: #f4f4f6;
+    }
+    .day-top-date-btn:focus-visible {
+      outline: 2px solid #e0e0e3;
+      outline-offset: 1px;
+    }
+    .day-top-date-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+    .day-top-date-label {
+      font-size: 11.5px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      color: #d4d4dc;
+      font-variant-numeric: tabular-nums;
+      user-select: none;
+    }
     .day-top { gap: 0; padding: 0; }
     .day-top-row,
     .day-top-row:first-child {
-      min-height: 46px;
+      min-height: 38px;
       padding: 0 10px;
       border: 0;
       border-bottom: 1px solid #1c1c1e;
@@ -1635,6 +1868,26 @@
     .automation-clear { border: 0; border-radius: 7px; background: transparent; }
     .automation-clear:hover { border: 0; background: #19191b; color: #e26767; }
     .automation-clear:disabled { opacity: .28; cursor: default; background: transparent; color: #77777c; }
+    .automation-ctrl {
+      width: 28px;
+      height: 28px;
+      display: grid;
+      place-items: center;
+      padding: 0;
+      border: 0;
+      border-radius: 7px;
+      background: transparent;
+      color: #a0a0aa;
+      cursor: pointer;
+      transition: color 140ms ease, background-color 140ms ease;
+    }
+    .automation-ctrl svg { width: 15px; height: 15px; display: block; }
+    .automation-ctrl svg[hidden] { display: none; }
+    .automation-ctrl:hover:not(:disabled) { background: #19191b; color: #f0f0f2; }
+    .automation-ctrl.is-paused:not(:disabled) { background: #222228; color: #ffffff; }
+    .automation-ctrl.is-danger:hover:not(:disabled) { background: #19191b; color: #e26767; }
+    .automation-ctrl:disabled { opacity: .28; cursor: default; background: transparent; color: #77777c; }
+    .automation-ctrl:focus-visible { outline: 2px solid #e0e0e3; outline-offset: 1px; }
 
     .rating-drawer {
       top: 12px;
@@ -1766,7 +2019,7 @@
     #rating-pane .rating-action-main:hover,
     #rating-pane .rating-utility:hover { background: #1b1b1e; }
     #rating-pane .rating-dashboard {
-      grid-template-columns: minmax(0, 1fr) clamp(190px, 24%, 260px);
+      grid-template-columns: minmax(0, 1fr) clamp(255px, 28%, 310px);
       min-height: 0;
     }
     #rating-pane .automation-console { padding: 16px 18px 22px; }
@@ -1884,10 +2137,374 @@
       background: transparent;
     }
     #rating-pane .rating-dashboard > aside {
+      display: flex;
+      flex-direction: column;
       border: 0;
       border-left: 1px solid #202022;
       background: transparent;
+      overflow-y: auto;
+      scrollbar-width: thin;
+      scrollbar-color: #3a3a40 transparent;
     }
+    #rating-pane .rating-dashboard > aside::-webkit-scrollbar { width: 6px; }
+    #rating-pane .rating-dashboard > aside::-webkit-scrollbar-track { background: transparent; }
+    #rating-pane .rating-dashboard > aside::-webkit-scrollbar-thumb { border-radius: 999px; background: #34343a; }
+    .work-plan {
+      margin-left: 14px;
+      border-top: 1px solid #1c1c1e;
+      padding: 4px 0 12px;
+      display: flex;
+      flex-direction: column;
+    }
+    .work-plan-head {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      min-height: 36px;
+      padding: 0 2px;
+    }
+    .work-plan-toggle {
+      flex: 0 0 auto;
+      display: inline-flex;
+      align-items: center;
+      padding: 6px 0;
+      border: 0;
+      background: transparent;
+      color: #f0f0f2;
+      font: 600 13px/1.2 var(--font-ui);
+      text-align: left;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: color 140ms ease;
+    }
+    .work-plan-toggle:hover { color: #fff; }
+    .work-plan-chevron-btn {
+      margin-left: auto;
+      width: 26px;
+      height: 26px;
+      flex: 0 0 26px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: #9c9ca6;
+      cursor: pointer;
+      transition: background-color 140ms ease, color 140ms ease;
+    }
+    .work-plan-chevron-btn:hover { background: #1a1a1e; color: #f0f0f2; }
+    .work-plan-toggle:focus-visible,
+    .work-plan-chevron-btn:focus-visible,
+    .work-plan-step-btn:focus-visible,
+    .work-plan-btn:focus-visible,
+    .work-plan-slot-btn:focus-visible,
+    .work-plan-close-btn:focus-visible,
+    .wp-radial-slice:focus-visible {
+      outline: 2px solid #e0e0e3;
+      outline-offset: 1px;
+    }
+    .work-plan-chevron {
+      width: 15px;
+      height: 15px;
+      flex-shrink: 0;
+      color: currentColor;
+      transition: transform 150ms ease, color 140ms ease;
+    }
+    .work-plan.is-open .work-plan-chevron {
+      transform: rotate(90deg);
+      color: #e6e6e9;
+    }
+    .work-plan-body {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      padding: 2px 2px 0;
+    }
+    .work-plan-body[hidden] { display: none; }
+    #work-plan input.wp-inline-input,
+    #work-plan input.wp-inline-input:focus,
+    #work-plan input.wp-inline-input:focus-visible,
+    #work-plan input.wp-inline-input:disabled {
+      display: inline-block;
+      width: auto;
+      min-width: 1ch;
+      height: auto;
+      padding: 0;
+      margin: 0;
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      outline: none;
+      box-shadow: none;
+      color: inherit;
+      caret-color: #ffffff;
+      font: inherit;
+      line-height: inherit;
+      font-variant-numeric: tabular-nums;
+      text-align: left;
+      vertical-align: baseline;
+      cursor: text;
+      opacity: 1;
+    }
+    #work-plan input.wp-inline-input:disabled { cursor: default; }
+    .work-plan-progress-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .work-plan-metric {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .work-plan-metric-row {
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      align-items: baseline;
+      gap: 8px;
+      font: 500 12px/1.2 var(--font-ui);
+      font-variant-numeric: tabular-nums;
+    }
+    .work-plan-metric-label { color: #b8b8c2; }
+    .work-plan-metric-val {
+      text-align: right;
+      color: #f0f0f2;
+      white-space: nowrap;
+    }
+    .work-plan-metric-pct {
+      min-width: 34px;
+      text-align: right;
+      color: #d4d4dc;
+      white-space: nowrap;
+    }
+    .work-plan-track {
+      height: 5px;
+      width: 100%;
+      border-radius: 999px;
+      background: #242428;
+      overflow: hidden;
+    }
+    .work-plan-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: #e6e6e9;
+      transition: width 220ms ease;
+    }
+    .work-plan-subhead {
+      margin: 2px 0 0;
+      font: 600 12.5px/1.2 var(--font-ui);
+      color: #ececf0;
+    }
+    .work-plan-extras {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .work-plan-extra-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .work-plan-extra-label {
+      font: 400 12px/1.2 var(--font-ui);
+      color: #c8c8d0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .work-plan-stepper {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      flex-shrink: 0;
+    }
+    .work-plan-step-btn {
+      width: 22px;
+      height: 22px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+      border: 1px solid #2b2b30;
+      border-radius: 6px;
+      background: #141416;
+      color: #dcdce4;
+      font: 500 13px/1 var(--font-ui);
+      cursor: pointer;
+      transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+    }
+    .work-plan-step-btn:hover:not(:disabled) {
+      background: #202025;
+      border-color: #3f3f48;
+      color: #fff;
+    }
+    .work-plan-step-btn:disabled { opacity: 0.35; cursor: default; }
+    .work-plan-extra-count {
+      min-width: 30px;
+      text-align: center;
+      font: 500 12px/1 var(--font-ui);
+      color: #ededf2;
+      font-variant-numeric: tabular-nums;
+    }
+    .work-plan-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding-top: 2px;
+    }
+    .work-plan-btn {
+      width: 100%;
+      min-height: 32px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      padding: 0 11px;
+      border: 1px solid #323238;
+      border-radius: 8px;
+      background: #111114;
+      color: #ececf0;
+      font: 500 12px/1 var(--font-ui);
+      white-space: nowrap;
+      cursor: pointer;
+      transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+    }
+    .work-plan-btn:hover:not(:disabled) {
+      background: #1b1b20;
+      border-color: #4a4a54;
+      color: #fff;
+    }
+    .work-plan-btn:disabled { opacity: 0.42; cursor: default; }
+    .work-plan-btn svg { width: 14px; height: 14px; flex-shrink: 0; display: block; }
+    .work-plan-split {
+      position: relative;
+      display: flex;
+      align-items: stretch;
+      width: 100%;
+    }
+    .work-plan-split .work-plan-btn {
+      flex: 1 1 auto;
+      min-width: 0;
+      border-top-right-radius: 0;
+      border-bottom-right-radius: 0;
+      border-right: 0;
+      background: #19191d;
+      border-color: #2f2f36;
+      justify-content: center;
+      padding: 0 8px 0 10px;
+    }
+    .work-plan-slot-tag {
+      color: #8f8f9b;
+      font: 500 11px/1 var(--font-ui);
+      font-variant-numeric: tabular-nums;
+      flex-shrink: 0;
+    }
+    .work-plan-slot-btn {
+      width: 32px;
+      flex: 0 0 32px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+      border: 1px solid #2f2f36;
+      border-left: 1px solid #26262c;
+      border-radius: 0 8px 8px 0;
+      background: #19191d;
+      color: #b8b8c2;
+      cursor: pointer;
+      transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+    }
+    .work-plan-slot-btn:hover:not(:disabled) { background: #232329; color: #fff; }
+    .work-plan-slot-btn:disabled { opacity: 0.42; cursor: default; }
+    .work-plan-slot-btn svg { width: 14px; height: 14px; display: block; }
+    .work-plan-radial {
+      position: fixed;
+      z-index: 80;
+      width: 78px;
+      height: 124px;
+      margin: -62px 0 0 -16px;
+      pointer-events: auto;
+      opacity: 0;
+      transform: scale(0.84);
+      transform-origin: 20% 50%;
+      filter: drop-shadow(0 10px 22px rgba(0, 0, 0, 0.72));
+      transition: opacity 140ms ease, transform 160ms cubic-bezier(.2,.8,.2,1);
+    }
+    .work-plan-radial[hidden] { display: none; }
+    .work-plan-radial.is-open {
+      opacity: 1;
+      transform: scale(1);
+    }
+    .work-plan-radial svg {
+      width: 78px;
+      height: 124px;
+      display: block;
+      overflow: visible;
+    }
+    .wp-radial-slice path {
+      fill: #141418;
+      stroke: #2f2f36;
+      stroke-width: 1.2;
+      stroke-linejoin: round;
+      cursor: pointer;
+      transition: fill 120ms ease, stroke 120ms ease;
+    }
+    .wp-radial-slice.is-active path {
+      fill: #202027;
+      stroke: #686875;
+    }
+    .wp-radial-slice.is-hovered path {
+      fill: #e6e6e9;
+      stroke: #ffffff;
+    }
+    .wp-radial-slice text {
+      fill: #d8d8e0;
+      pointer-events: none;
+      user-select: none;
+      font: 600 10.5px/1 var(--font-ui);
+      font-variant-numeric: tabular-nums;
+      transition: fill 120ms ease;
+    }
+    .wp-radial-slice.is-hovered text {
+      fill: #101012;
+    }
+    .wp-radial-hub {
+      fill: #0d0d10;
+      stroke: #2c2c32;
+      stroke-width: 1.25;
+      cursor: pointer;
+      transition: fill 120ms ease, stroke 120ms ease;
+    }
+    .wp-radial-hub:hover {
+      fill: #18181d;
+      stroke: #46464f;
+    }
+    .wp-radial-hub-mark {
+      stroke: #7a7a85;
+      stroke-width: 1.5;
+      stroke-linecap: round;
+      pointer-events: none;
+    }
+    .work-plan-close-btn {
+      align-self: center;
+      padding: 6px 12px;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: #d8d8e0;
+      font: 500 12px/1.2 var(--font-ui);
+      cursor: pointer;
+      transition: color 140ms ease, background-color 140ms ease;
+    }
+    .work-plan-close-btn:hover:not(:disabled) {
+      color: #fff;
+      background: #17171b;
+    }
+    .work-plan-close-btn:disabled { opacity: 0.42; cursor: default; }
     #rating-pane .rating-panel-head {
       background: transparent;
       border-bottom: 1px solid #1d1d1f;
@@ -1989,9 +2606,11 @@
     .rating-panel-head strong { font-size: 13px; color: #f0f0f2; }
     .rating-panel-head span { font-size: 11.5px; color: #9c9ca6; }
     #rating-pane .automation-console {
-      padding: 17px 20px 24px;
-      font-size: 12.5px;
-      line-height: 1.72;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 16px 20px 24px;
+      font: 400 13px/1.5 var(--font-ui);
       color: #c8c8d0;
     }
     .automation-console-time { min-width: 48px; }
@@ -3554,19 +4173,97 @@
                 </div>
                 <div class="rating-dashboard">
                   <section class="rating-panel console-chrome">
-                    <header class="rating-panel-head"><div class="console-lights" aria-hidden="true"><i></i><i></i><i></i></div><strong>Автоматизация рейтинга</strong><div class="automation-head-actions"><span id="automation-state" aria-live="polite">Готово</span><button id="automation-clear" class="automation-clear" type="button" aria-label="Очистить консоль автоматизации"><span class="automation-clear-tooltip">Очистить консоль</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/></svg></button></div></header>
+                    <header class="rating-panel-head"><div class="console-lights" aria-hidden="true"><i></i><i></i><i></i></div><strong>Автоматизация рейтинга</strong><div class="automation-head-actions"><span id="automation-state" aria-live="polite">Готово</span><button id="automation-pause" class="automation-ctrl" type="button" disabled title="Пауза" aria-label="Пауза" aria-pressed="false"><svg class="auto-ctrl-icon-pause" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4.5" width="4" height="15" rx="1.2"/><rect x="14" y="4.5" width="4" height="15" rx="1.2"/></svg><svg class="auto-ctrl-icon-play" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" hidden><path d="M7.5 4.8a1 1 0 0 1 1.5-.86l11 7.2a1 1 0 0 1 0 1.72l-11 7.2A1 1 0 0 1 7.5 19.2V4.8Z"/></svg></button><button id="automation-stop" class="automation-ctrl is-danger" type="button" disabled title="Остановить" aria-label="Остановить"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.2"/></svg></button><button id="automation-clear" class="automation-clear" type="button" aria-label="Очистить консоль автоматизации"><span class="automation-clear-tooltip">Очистить консоль</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/></svg></button></div></header>
                     <div id="automation-console" class="automation-console" role="log" aria-live="polite" aria-relevant="additions">
-                      <div class="automation-console-line"><time>00:00</time><b>&gt;_ : Система автоматизации готова</b></div>
-                      <div class="automation-console-line"><time>00:00</time><span class="automation-console-cursor">Ожидаю запуск</span></div>
+                      <div class="auto-idle-line"><svg class="auto-morph-svg is-done" viewBox="0 0 26 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g class="morph-prompt"><path d="M2.5 4.2 7.2 8 2.5 11.8"/><path d="M9.6 12.2h6"/><circle cx="20.4" cy="5.8" r="1.15" fill="currentColor" stroke="none"/><circle cx="20.4" cy="10.8" r="1.15" fill="currentColor" stroke="none"/></g></svg><span>Система автоматизации готова</span></div>
                     </div>
                   </section>
                   <aside class="rating-panel">
-                    <header class="rating-panel-head"><strong>Топ дня</strong><button id="day-top-copy" class="tg-button secondary" type="button" disabled title="Сначала заполните рейтинг">Копировать</button></header>
-                    <div id="day-top" class="day-top">
-                      <div class="day-top-row"><span class="day-top-place">01</span><span class="day-top-name">—</span><span class="day-top-score">—</span></div>
-                      <div class="day-top-row"><span class="day-top-place">02</span><span class="day-top-name">—</span><span class="day-top-score">—</span></div>
-                      <div class="day-top-row"><span class="day-top-place">03</span><span class="day-top-name">—</span><span class="day-top-score">—</span></div>
+                    <header class="rating-panel-head"><strong>Топ дня</strong><button id="day-top-copy" class="tg-button secondary" type="button" disabled title="Сначала выполните «Заполнение» или «Сверить»">Копировать</button></header>
+                    <div id="day-top-datebar" class="day-top-datebar" role="group" aria-label="Дата отчёта">
+                      <button id="day-top-date-prev" class="day-top-date-btn" type="button" aria-label="Предыдущий день">&lt;</button>
+                      <span id="day-top-date-label" class="day-top-date-label" aria-live="polite">--.--</span>
+                      <button id="day-top-date-next" class="day-top-date-btn" type="button" aria-label="Следующий день">&gt;</button>
                     </div>
+                    <div id="day-top" class="day-top">
+                      <div class="day-top-row"><span class="day-top-place">01</span><span class="day-top-name">-</span><span class="day-top-score">-</span></div>
+                      <div class="day-top-row"><span class="day-top-place">02</span><span class="day-top-name">-</span><span class="day-top-score">-</span></div>
+                      <div class="day-top-row"><span class="day-top-place">03</span><span class="day-top-name">-</span><span class="day-top-score">-</span></div>
+                    </div>
+                    <section id="work-plan" class="work-plan" aria-label="План работы">
+                      <div class="work-plan-head">
+                        <button id="work-plan-toggle" class="work-plan-toggle" type="button" aria-expanded="false" aria-controls="work-plan-body">
+                          <span>План работы</span>
+                        </button>
+                        <button id="work-plan-chevron-btn" class="work-plan-chevron-btn" type="button" aria-expanded="false" aria-controls="work-plan-body" aria-label="Свернуть или раскрыть план работы">
+                          <svg class="work-plan-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+                        </button>
+                      </div>
+                      <div id="work-plan-body" class="work-plan-body" hidden>
+                        <div class="work-plan-progress-list">
+                          <div class="work-plan-metric">
+                            <div class="work-plan-metric-row">
+                              <span class="work-plan-metric-label">Баллы</span>
+                              <span class="work-plan-metric-val"><span id="wp-points-done">0</span> / <input id="wp-goal-points" class="wp-inline-input" type="text" inputmode="numeric" maxlength="5" value="450" title="Нажмите, чтобы изменить цель" aria-label="Цель баллов"></span>
+                              <span id="wp-points-pct" class="work-plan-metric-pct">0%</span>
+                            </div>
+                            <div class="work-plan-track"><div id="wp-points-bar" class="work-plan-fill"></div></div>
+                          </div>
+                          <div class="work-plan-metric">
+                            <div class="work-plan-metric-row">
+                              <span class="work-plan-metric-label">Часы</span>
+                              <span class="work-plan-metric-val"><span id="wp-hours-done">0:00</span> / <input id="wp-goal-hours" class="wp-inline-input" type="text" inputmode="numeric" maxlength="7" value="95:00" title="Нажмите, чтобы изменить цель" aria-label="Цель часов"></span>
+                              <span id="wp-hours-pct" class="work-plan-metric-pct">0%</span>
+                            </div>
+                            <div class="work-plan-track"><div id="wp-hours-bar" class="work-plan-fill"></div></div>
+                          </div>
+                        </div>
+                        <div class="work-plan-subhead">Доп. цели</div>
+                        <div class="work-plan-extras">
+                          <div class="work-plan-extra-row">
+                            <span class="work-plan-extra-label">Телл-алл</span>
+                            <div class="work-plan-stepper">
+                              <button class="work-plan-step-btn" type="button" data-wp-step="tellAllDone" data-wp-delta="-1" aria-label="Уменьшить Телл-алл">-</button>
+                              <span class="work-plan-extra-count"><span id="wp-extra-tellall-done">0</span>/<input id="wp-goal-tellall" class="wp-inline-input" type="text" inputmode="numeric" maxlength="3" value="5" title="Нажмите, чтобы изменить цель" aria-label="Цель Телл-алл"></span>
+                              <button class="work-plan-step-btn" type="button" data-wp-step="tellAllDone" data-wp-delta="1" aria-label="Увеличить Телл-алл">+</button>
+                            </div>
+                          </div>
+                          <div class="work-plan-extra-row">
+                            <span class="work-plan-extra-label">Приведи друга</span>
+                            <div class="work-plan-stepper">
+                              <button class="work-plan-step-btn" type="button" data-wp-step="friendsDone" data-wp-delta="-1" aria-label="Уменьшить Приведи друга">-</button>
+                              <span class="work-plan-extra-count"><span id="wp-extra-friends-done">0</span>/<input id="wp-goal-friends" class="wp-inline-input" type="text" inputmode="numeric" maxlength="3" value="2" title="Нажмите, чтобы изменить цель" aria-label="Цель Приведи друга"></span>
+                              <button class="work-plan-step-btn" type="button" data-wp-step="friendsDone" data-wp-delta="1" aria-label="Увеличить Приведи друга">+</button>
+                            </div>
+                          </div>
+                          <div class="work-plan-extra-row">
+                            <span class="work-plan-extra-label">Отзывы</span>
+                            <div class="work-plan-stepper">
+                              <button class="work-plan-step-btn" type="button" data-wp-step="reviewsDone" data-wp-delta="-1" aria-label="Уменьшить Отзывы">-</button>
+                              <span class="work-plan-extra-count"><span id="wp-extra-reviews-done">0</span>/<input id="wp-goal-reviews" class="wp-inline-input" type="text" inputmode="numeric" maxlength="3" value="5" title="Нажмите, чтобы изменить цель" aria-label="Цель Отзывы"></span>
+                              <button class="work-plan-step-btn" type="button" data-wp-step="reviewsDone" data-wp-delta="1" aria-label="Увеличить Отзывы">+</button>
+                            </div>
+                          </div>
+                        </div>
+                        <div class="work-plan-actions">
+                          <button id="work-plan-refresh" class="work-plan-btn" type="button">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
+                            <span>Обновить данные</span>
+                          </button>
+                          <div class="work-plan-split">
+                            <button id="work-plan-copy" class="work-plan-btn" type="button">
+                              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                              <span id="work-plan-copy-label">Скопировать отчёт</span>
+                              <span id="work-plan-slot-tag" class="work-plan-slot-tag">14:00</span>
+                            </button>
+                            <button id="work-plan-slot-toggle" class="work-plan-slot-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="work-plan-radial" aria-label="Выбрать время отчёта" title="Нажмите или удерживайте для выбора времени">
+                              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                            </button>
+                          </div>
+                          <button id="work-plan-close-shift" class="work-plan-close-btn" type="button">Закрыть смену</button>
+                        </div>
+                      </div>
+                    </section>
                   </aside>
                 </div>
                 <div id="rating-drawer-backdrop" class="rating-drawer-backdrop"></div>
@@ -3738,6 +4435,10 @@
       </button>
     </div>
   </main>
+
+  <div id="work-plan-radial" class="work-plan-radial" role="menu" aria-label="Выбор времени отчёта" hidden>
+    <svg id="work-plan-radial-svg" viewBox="-16 -62 78 124" aria-hidden="false"></svg>
+  </div>
 
   <script>
     const SCREEN_IDS = ['setup-screen', 'loading-screen', 'restart-screen', 'app-update-screen', 'bridge-screen', 'automation-screen'];
@@ -4799,6 +5500,7 @@
         const res = await window.utool.api.apply_config_update();
         if (res && res.config && typeof res.config === 'object') {
           tableVisualConfig = {
+            ...res.config,
             spreadsheetId: res.config.spreadsheetId || '',
             sheets: res.config.sheets && typeof res.config.sheets === 'object' ? res.config.sheets : {}
           };
@@ -4936,21 +5638,203 @@
     let cachedGameResults = [];
     let lastFilledResults = null;
     let dayReportReady = false;
+    let copyInFlight = false;
+    let copyFeedbackTimer = 0;
+    let reportDateManuallyAdjusted = false;
+
+    function computeFallbackReportDateIso() {
+      // Moscow UTC+3 minus 12h boundary == UTC minus 9h.
+      const shifted = new Date(Date.now() - 9 * 3600 * 1000);
+      const y = shifted.getUTCFullYear();
+      const m = String(shifted.getUTCMonth() + 1).padStart(2, '0');
+      const d = String(shifted.getUTCDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    let selectedReportDateIso = computeFallbackReportDateIso();
+
+    function formatIsoToDdMm(iso) {
+      const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      return m ? `${m[3]}.${m[2]}` : '--.--';
+    }
+
+    function shiftIsoDate(iso, deltaDays) {
+      const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (!m) return computeFallbackReportDateIso();
+      const dt = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + deltaDays));
+      const y = dt.getUTCFullYear();
+      const mo = String(dt.getUTCMonth() + 1).padStart(2, '0');
+      const da = String(dt.getUTCDate()).padStart(2, '0');
+      return `${y}-${mo}-${da}`;
+    }
+
+    function clearCopyFeedback() {
+      if (copyFeedbackTimer) {
+        window.clearTimeout(copyFeedbackTimer);
+        copyFeedbackTimer = 0;
+      }
+      const button = document.getElementById('day-top-copy');
+      if (button && !copyInFlight) {
+        button.textContent = 'Копировать';
+      }
+    }
+
+    function renderDayTopDate() {
+      const label = document.getElementById('day-top-date-label');
+      if (!label) return;
+      const ddmm = formatIsoToDdMm(selectedReportDateIso);
+      label.textContent = ddmm;
+      label.title = `Дата итогов: ${selectedReportDateIso}`;
+    }
+
+    function syncDayTopControls() {
+      const button = document.getElementById('day-top-copy');
+      const prevBtn = document.getElementById('day-top-date-prev');
+      const nextBtn = document.getElementById('day-top-date-next');
+      const busy = automationRunning || copyInFlight || undoModalBusy;
+      const ddmm = formatIsoToDdMm(selectedReportDateIso);
+      if (button) {
+        button.disabled = busy || !lastFilledResults;
+        button.title = lastFilledResults
+          ? `Скопировать итоги за ${ddmm}`
+          : 'Сначала выполните «Заполнение» или «Сверить»';
+      }
+      if (prevBtn) prevBtn.disabled = busy;
+      if (nextBtn) nextBtn.disabled = busy;
+      renderDayTopDate();
+      if (typeof syncWorkPlanControls === 'function') syncWorkPlanControls();
+    }
+
+    function shiftReportDate(deltaDays) {
+      if (automationRunning || copyInFlight || undoModalBusy) return;
+      selectedReportDateIso = shiftIsoDate(selectedReportDateIso, deltaDays);
+      reportDateManuallyAdjusted = true;
+      clearCopyFeedback();
+      syncDayTopControls();
+    }
+
+    function resetDayTopRows() {
+      const fragment = document.createDocumentFragment();
+      [0, 1, 2].forEach((index) => {
+        const row = document.createElement('div');
+        row.className = 'day-top-row';
+        const place = document.createElement('span');
+        place.className = 'day-top-place';
+        place.textContent = `0${index + 1}`;
+        const name = document.createElement('span');
+        name.className = 'day-top-name';
+        name.textContent = '-';
+        const scoreSpan = document.createElement('span');
+        scoreSpan.className = 'day-top-score';
+        scoreSpan.textContent = '-';
+        row.append(place, name, scoreSpan);
+        fragment.appendChild(row);
+      });
+      document.getElementById('day-top').replaceChildren(fragment);
+    }
+
+    function renderDayTopFromBuilt(topRows) {
+      const rows = Array.isArray(topRows) ? topRows : [];
+      const fragment = document.createDocumentFragment();
+      [0, 1, 2].forEach((index) => {
+        const entry = rows[index];
+        const row = document.createElement('div');
+        row.className = 'day-top-row';
+        const place = document.createElement('span');
+        place.className = 'day-top-place';
+        place.textContent = `0${index + 1}`;
+        const name = document.createElement('span');
+        name.className = 'day-top-name';
+        const namesText = entry?.names ? String(entry.names) : '-';
+        name.textContent = namesText;
+        if (namesText !== '-') name.title = namesText;
+        const scoreSpan = document.createElement('span');
+        scoreSpan.className = 'day-top-score';
+        scoreSpan.textContent = (entry && entry.score !== null && entry.score !== undefined)
+          ? `${entry.score} б.`
+          : '-';
+        row.append(place, name, scoreSpan);
+        fragment.appendChild(row);
+      });
+      document.getElementById('day-top').replaceChildren(fragment);
+    }
+
+    async function refreshDefaultReportDate(force = false) {
+      if (reportDateManuallyAdjusted && !force) return;
+      try {
+        const fn = window.utool?.api?.day_report_default_date;
+        if (typeof fn === 'function') {
+          const res = await fn();
+          if (res && typeof res.dateIso === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(res.dateIso)) {
+            selectedReportDateIso = res.dateIso;
+            renderDayTopDate();
+            syncDayTopControls();
+            if (typeof ensureWorkPlanDate === 'function') ensureWorkPlanDate(selectedReportDateIso);
+            return;
+          }
+        }
+      } catch {}
+      selectedReportDateIso = computeFallbackReportDateIso();
+      renderDayTopDate();
+      syncDayTopControls();
+      if (typeof ensureWorkPlanDate === 'function') ensureWorkPlanDate(selectedReportDateIso);
+    }
 
     async function copyDayReport() {
       const button = document.getElementById('day-top-copy');
-      if (automationRunning || !lastFilledResults) return;
-      button.disabled = true;
+      if (automationRunning || copyInFlight || undoModalBusy || !lastFilledResults) return;
+      clearCopyFeedback();
+      copyInFlight = true;
+      button.textContent = 'Копирую…';
+      syncDayTopControls();
+      const targetIso = selectedReportDateIso;
+      const targetDdMm = formatIsoToDdMm(targetIso);
       try {
         if (!dayReportReady) {
-          await window.utool.api.finalize_day_report(JSON.stringify(lastFilledResults));
+          const fin = await window.utool.api.finalize_day_report(JSON.stringify(lastFilledResults), targetIso);
+          if (Array.isArray(fin?.top)) renderDayTopFromBuilt(fin.top);
+          const finWarnings = Array.isArray(fin?.warnings) ? fin.warnings.map(String) : [];
+          lastShownDayWarningsKey = JSON.stringify(finWarnings);
+          if (finWarnings.length) {
+            const warnRun = createAutomationRun('Топ дня и Discord ID', 'top');
+            const warnStep = warnRun.addStep('Проверка Discord ID', 'top');
+            finWarnings.forEach((w) => warnStep.log(w, 'warn'));
+            warnStep.finish('warn', `${finWarnings.length} замеч.`);
+            warnRun.finish('warn', `${finWarnings.length} замеч.`);
+          }
           dayReportReady = true;
         }
-        await window.utool.api.copy_day_report();
-        appendAutomationLog('Итоги за вчера по Москве скопированы.');
+        const res = await window.utool.api.copy_day_report(targetIso);
+        const dateLabel = res?.date || targetDdMm;
+        const warnings = Array.isArray(res?.warnings) ? res.warnings.map(String) : [];
+        const warningsKey = JSON.stringify(warnings);
+        const degraded = Boolean(res?.degraded);
+        if (warnings.length && warningsKey !== lastShownDayWarningsKey) {
+          const warnRun = createAutomationRun(`Копирование итогов ${dateLabel}`, 'copy');
+          const warnStep = warnRun.addStep('Проверка Discord ID', 'top');
+          warnings.forEach((w) => warnStep.log(w, 'warn'));
+          warnStep.finish('warn', `${warnings.length} замеч.`);
+          warnRun.finish('warn', `без пингов · ${warnings.length}`);
+          lastShownDayWarningsKey = warningsKey;
+        }
+        if (degraded) {
+          appendAutomationLog(`Итоги за ${dateLabel} скопированы · без части пингов (${warnings.length}).`, 'warn', 'copy');
+          button.textContent = 'Без пингов';
+        } else {
+          appendAutomationLog(`Итоги за ${dateLabel} скопированы.`, '', 'copy');
+          button.textContent = 'Скопировано';
+        }
+        copyFeedbackTimer = window.setTimeout(() => {
+          copyFeedbackTimer = 0;
+          button.textContent = 'Копировать';
+        }, 1800);
       } catch (error) {
         appendAutomationLog(`Итоги не скопированы: ${error.message || error}`, 'warn');
-      } finally { button.disabled = !lastFilledResults; }
+        button.textContent = 'Копировать';
+      } finally {
+        copyInFlight = false;
+        syncDayTopControls();
+      }
     }
     let nextLocalRosterRow = -1;
     let automationStarted = false;
@@ -4980,10 +5864,11 @@
       document.getElementById('google-auth-label').textContent = googleSessionPresent ? 'Выйти' : 'Войти';
       document.getElementById('google-auth').title = `${statusTitle}. ${document.getElementById('rating-status-copy').textContent}`;
       document.querySelector('.console-google-status').title = document.getElementById('google-auth').title;
-      document.getElementById('rating-fetch').disabled = !googleConnected;
-      document.getElementById('rating-run').disabled = automationRunning;
-      document.getElementById('rating-sync').disabled = automationRunning;
-      document.getElementById('rating-undo').disabled = automationRunning || !googleConnected || !ratingUndoAvailable;
+      document.getElementById('rating-fetch').disabled = !googleConnected || automationRunning || undoModalBusy;
+      document.getElementById('rating-run').disabled = automationRunning || undoModalBusy;
+      document.getElementById('rating-sync').disabled = automationRunning || undoModalBusy;
+      document.getElementById('rating-undo').disabled = automationRunning || undoModalBusy || !googleConnected || !ratingUndoAvailable;
+      syncDayTopControls();
     }
 
     function pluralRu(n, one, few, many) {
@@ -5153,23 +6038,326 @@
       document.getElementById('rating-roster-count').textContent = `${people.length} чел.`;
     }
 
-    function appendAutomationLog(text, tone = '') {
-      const consoleNode = document.getElementById('automation-console');
-      document.getElementById('automation-clear').disabled = false;
-      if (!automationStarted) {
-        automationStarted = true;
-        consoleNode.querySelector('.automation-console-cursor')?.closest('.automation-console-line')?.remove();
+    const activeAutoSpinners = new Set();
+    const activeAutoTimers = new Set();
+    let autoSpinnerTimer = 0;
+    let autoSpinnerPatternCursor = 0;
+    const AUTO_DOT_PATTERNS = [
+      // Soft wave
+      [
+        [[0, -2.4, 1.16, 1], [0, 0.3, 0.92, 0.38], [0, 0.3, 0.92, 0.32]],
+        [[0, 0.3, 0.92, 0.38], [0, -2.4, 1.16, 1], [0, 0.3, 0.92, 0.38]],
+        [[0, 0.3, 0.92, 0.32], [0, 0.3, 0.92, 0.38], [0, -2.4, 1.16, 1]],
+        [[0, 0, 0.95, 0.44], [0, 0, 0.95, 0.44], [0, 0, 0.95, 0.44]],
+      ],
+      // Pendulum
+      [
+        [[0, -2.2, 1.12, 1], [0, 0, 0.94, 0.42], [0, 0.4, 0.9, 0.3]],
+        [[0, 0, 0.94, 0.42], [0, -2.2, 1.12, 1], [0, 0, 0.94, 0.42]],
+        [[0, 0.4, 0.9, 0.3], [0, 0, 0.94, 0.42], [0, -2.2, 1.12, 1]],
+        [[0, 0, 0.94, 0.42], [0, -2.2, 1.12, 1], [0, 0, 0.94, 0.42]],
+      ],
+      // Breathe / cluster
+      [
+        [[1.4, 0.4, 0.9, 0.42], [0, -2.3, 1.2, 1], [-1.4, 0.4, 0.9, 0.42]],
+        [[0, 0, 1, 0.56], [0, 0, 1, 0.56], [0, 0, 1, 0.56]],
+        [[-0.8, -0.8, 1.05, 0.78], [0, 1.1, 0.88, 0.34], [0.8, -0.8, 1.05, 0.78]],
+        [[0, 0, 0.96, 0.48], [0, 0, 0.96, 0.48], [0, 0, 0.96, 0.48]],
+      ],
+      // Seesaw / diagonal sway
+      [
+        [[0, -2.1, 1.12, 0.98], [0, 0, 0.98, 0.55], [0, 1.6, 0.86, 0.32]],
+        [[0, 0, 0.96, 0.5], [0, -0.9, 1.06, 0.78], [0, 0, 0.96, 0.5]],
+        [[0, 1.6, 0.86, 0.32], [0, 0, 0.98, 0.55], [0, -2.1, 1.12, 0.98]],
+        [[0, 0, 0.96, 0.5], [0, -0.9, 1.06, 0.78], [0, 0, 0.96, 0.5]],
+      ],
+      // Diagonal cascade
+      [
+        [[0, -2.2, 1.14, 1], [0, -0.6, 1.02, 0.62], [0, 0.8, 0.88, 0.3]],
+        [[0, -0.7, 1, 0.64], [0, -2.2, 1.14, 1], [0, -0.5, 1, 0.58]],
+        [[0, 0.8, 0.88, 0.3], [0, -0.7, 1, 0.64], [0, -2.2, 1.14, 1]],
+        [[0, 0.2, 0.92, 0.38], [0, 0.2, 0.92, 0.38], [0, -0.6, 1, 0.58]],
+      ],
+    ];
+    let autoElapsedTimer = 0;
+    let activeAutomationRun = null;
+    let lastShownDayWarningsKey = '';
+    let automationPaused = false;
+    let automationCancelRequested = false;
+    let automationPauseWaiters = [];
+    let automationPrePauseState = '';
+
+    class AutomationStoppedError extends Error {
+      constructor() {
+        super('Операция остановлена пользователем.');
+        this.name = 'AutomationStoppedError';
       }
-      const now = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
-      const line = document.createElement('div');
-      line.className = `automation-console-line ${tone}`;
-      const time = document.createElement('time');
-      time.textContent = now;
-      const body = document.createElement('b');
-      body.textContent = `>_ : ${text}`;
-      line.append(time, body);
-      consoleNode.append(line);
-      if (automationStickToBottom) {
+    }
+
+    function wakeAutomationPauseWaiters() {
+      const waiters = automationPauseWaiters;
+      automationPauseWaiters = [];
+      waiters.forEach((resolve) => resolve());
+    }
+
+    function syncAutomationControlButtons() {
+      const pauseBtn = document.getElementById('automation-pause');
+      const stopBtn = document.getElementById('automation-stop');
+      const active = automationRunning && !automationCancelRequested;
+      if (pauseBtn) {
+        pauseBtn.disabled = !active;
+        pauseBtn.classList.toggle('is-paused', active && automationPaused);
+        pauseBtn.setAttribute('aria-pressed', String(active && automationPaused));
+        const label = automationPaused ? 'Продолжить' : 'Пауза';
+        pauseBtn.title = label;
+        pauseBtn.setAttribute('aria-label', label);
+        const pauseIcon = pauseBtn.querySelector('.auto-ctrl-icon-pause');
+        const playIcon = pauseBtn.querySelector('.auto-ctrl-icon-play');
+        if (pauseIcon) pauseIcon.hidden = automationPaused;
+        if (playIcon) playIcon.hidden = !automationPaused;
+      }
+      if (stopBtn) {
+        stopBtn.disabled = !active;
+      }
+    }
+
+    function resetAutomationControlState() {
+      automationPaused = false;
+      automationCancelRequested = false;
+      automationPrePauseState = '';
+      wakeAutomationPauseWaiters();
+      syncAutomationControlButtons();
+    }
+
+    async function checkAutomationControl() {
+      if (automationCancelRequested) throw new AutomationStoppedError();
+      while (automationPaused && !automationCancelRequested) {
+        await new Promise((resolve) => automationPauseWaiters.push(resolve));
+      }
+      if (automationCancelRequested) throw new AutomationStoppedError();
+    }
+
+    async function waitWithControl(ms) {
+      let remaining = Math.max(0, Number(ms) || 0);
+      while (remaining > 0) {
+        await checkAutomationControl();
+        const slice = Math.min(100, remaining);
+        await wait(slice);
+        remaining -= slice;
+      }
+      await checkAutomationControl();
+    }
+
+    function toggleAutomationPause() {
+      if (!automationRunning || automationCancelRequested) return;
+      const stateEl = document.getElementById('automation-state');
+      if (!automationPaused) {
+        automationPaused = true;
+        automationPrePauseState = (stateEl?.textContent || '').trim() || 'Опрос';
+        if (stateEl) stateEl.textContent = 'Пауза';
+        if (activeAutomationRun) activeAutomationRun.setLive('На паузе');
+      } else {
+        automationPaused = false;
+        if (stateEl) stateEl.textContent = automationPrePauseState || 'Опрос';
+        wakeAutomationPauseWaiters();
+      }
+      syncAutomationControlButtons();
+    }
+
+    function stopAutomationRun() {
+      if (!automationRunning || automationCancelRequested) return;
+      automationCancelRequested = true;
+      automationPaused = false;
+      const stateEl = document.getElementById('automation-state');
+      if (stateEl) stateEl.textContent = 'Остановка…';
+      wakeAutomationPauseWaiters();
+      syncAutomationControlButtons();
+    }
+
+    function formatElapsedRu(ms) {
+      const totalSec = Math.max(0, Math.floor(ms / 1000));
+      if (totalSec < 60) return `${totalSec} с`;
+      const min = Math.floor(totalSec / 60);
+      const sec = totalSec % 60;
+      return `${min} мин ${sec} с`;
+    }
+
+    function svgEl(tag, attrs = {}) {
+      const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+      Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, String(v)));
+      return el;
+    }
+
+    function applyDotsFrame(dotsGroup, framePose) {
+      const circles = dotsGroup.children;
+      for (let i = 0; i < circles.length; i += 1) {
+        const [dx, dy, scale, opacity] = framePose[i] || [0, 0, 1, 0.38];
+        circles[i].style.transform = `translate(${dx}px, ${dy}px) scale(${scale})`;
+        circles[i].style.opacity = String(opacity);
+      }
+    }
+
+    function resetDotsPose(dotsGroup) {
+      const circles = dotsGroup.children;
+      for (let i = 0; i < circles.length; i += 1) {
+        circles[i].style.transform = '';
+        circles[i].style.opacity = '';
+      }
+    }
+
+    function buildPromptGroup(status) {
+      const g = svgEl('g', { class: 'morph-prompt' });
+      g.appendChild(svgEl('path', { d: 'M2.5 4.2 7.2 8 2.5 11.8' }));
+      if (status === 'warn') {
+        g.appendChild(svgEl('path', { d: 'M12.6 4.2v4.6' }));
+        g.appendChild(svgEl('circle', { cx: 12.6, cy: 11.6, r: 1.1, fill: 'currentColor', stroke: 'none' }));
+      } else if (status === 'error') {
+        g.appendChild(svgEl('path', { d: 'M10.2 5.4 15 10.6' }));
+        g.appendChild(svgEl('path', { d: 'M15 5.4 10.2 10.6' }));
+      } else {
+        g.appendChild(svgEl('path', { d: 'M9.6 12.2h6' }));
+      }
+      g.appendChild(svgEl('circle', { cx: 20.4, cy: 5.8, r: 1.15, fill: 'currentColor', stroke: 'none' }));
+      g.appendChild(svgEl('circle', { cx: 20.4, cy: 10.8, r: 1.15, fill: 'currentColor', stroke: 'none' }));
+      return g;
+    }
+
+    function createMorphPromptIcon(initialStatus = 'running') {
+      const svg = svgEl('svg', {
+        class: `auto-morph-svg is-${initialStatus}`,
+        viewBox: '0 0 26 16',
+        fill: 'none',
+        stroke: 'currentColor',
+        'stroke-width': '1.75',
+        'stroke-linecap': 'round',
+        'stroke-linejoin': 'round',
+        'aria-hidden': 'true',
+      });
+      const dots = svgEl('g', { class: 'morph-dots', stroke: 'none' });
+      [6.5, 12.5, 18.5].forEach((cx) => dots.appendChild(svgEl('circle', { cx, cy: 8, r: 1.35 })));
+      let promptGroup = buildPromptGroup(initialStatus);
+      svg.append(dots, promptGroup);
+
+      const spinnerEntry = { el: dots, patternIdx: 0, frameIdx: 0, loops: 0 };
+
+      const stopSharedTimerIfIdle = () => {
+        if (!activeAutoSpinners.size && autoSpinnerTimer) {
+          window.clearInterval(autoSpinnerTimer);
+          autoSpinnerTimer = 0;
+        }
+      };
+
+      const startWave = () => {
+        spinnerEntry.patternIdx = autoSpinnerPatternCursor % AUTO_DOT_PATTERNS.length;
+        autoSpinnerPatternCursor += 1;
+        spinnerEntry.frameIdx = 0;
+        spinnerEntry.loops = 0;
+        applyDotsFrame(dots, AUTO_DOT_PATTERNS[spinnerEntry.patternIdx][0]);
+        activeAutoSpinners.add(spinnerEntry);
+        if (!autoSpinnerTimer) {
+          autoSpinnerTimer = window.setInterval(() => {
+            if (!activeAutoSpinners.size) {
+              stopSharedTimerIfIdle();
+              return;
+            }
+            if (automationPaused) return;
+            activeAutoSpinners.forEach((entry) => {
+              if (!entry.el.isConnected) {
+                activeAutoSpinners.delete(entry);
+                return;
+              }
+              const pattern = AUTO_DOT_PATTERNS[entry.patternIdx];
+              entry.frameIdx += 1;
+              if (entry.frameIdx >= pattern.length) {
+                entry.frameIdx = 0;
+                entry.loops += 1;
+                if (entry.loops >= 2) {
+                  entry.loops = 0;
+                  entry.patternIdx = (entry.patternIdx + 1) % AUTO_DOT_PATTERNS.length;
+                }
+              }
+              applyDotsFrame(entry.el, AUTO_DOT_PATTERNS[entry.patternIdx][entry.frameIdx]);
+            });
+            stopSharedTimerIfIdle();
+          }, 310);
+        }
+      };
+
+      if (initialStatus === 'running') startWave();
+
+      return {
+        el: svg,
+        setStatus(status) {
+          activeAutoSpinners.delete(spinnerEntry);
+          stopSharedTimerIfIdle();
+          if (status !== 'running') resetDotsPose(dots);
+          const nextPrompt = buildPromptGroup(status);
+          svg.replaceChild(nextPrompt, promptGroup);
+          promptGroup = nextPrompt;
+          svg.classList.remove('is-running', 'is-done', 'is-warn', 'is-error');
+          svg.classList.add(`is-${status}`);
+          if (status === 'running') startWave();
+        },
+        dispose() {
+          activeAutoSpinners.delete(spinnerEntry);
+          stopSharedTimerIfIdle();
+          resetDotsPose(dots);
+        },
+      };
+    }
+
+    function registerAutoTimer(fn) {
+      activeAutoTimers.add(fn);
+      if (!autoElapsedTimer) {
+        autoElapsedTimer = window.setInterval(() => {
+          if (!activeAutoTimers.size) {
+            window.clearInterval(autoElapsedTimer);
+            autoElapsedTimer = 0;
+            return;
+          }
+          activeAutoTimers.forEach((cb) => cb());
+        }, 1000);
+      }
+    }
+
+    function stopAutoTimer(fn) {
+      activeAutoTimers.delete(fn);
+      if (!activeAutoTimers.size && autoElapsedTimer) {
+        window.clearInterval(autoElapsedTimer);
+        autoElapsedTimer = 0;
+      }
+    }
+
+    function renderStatusGlyph(status) {
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('viewBox', '0 0 24 24');
+      svg.setAttribute('fill', 'none');
+      svg.setAttribute('stroke', 'currentColor');
+      svg.setAttribute('stroke-width', '1.75');
+      svg.setAttribute('stroke-linecap', 'round');
+      svg.setAttribute('stroke-linejoin', 'round');
+      svg.setAttribute('aria-hidden', 'true');
+      const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      circle.setAttribute('cx', '12');
+      circle.setAttribute('cy', '12');
+      circle.setAttribute('r', '9');
+      svg.appendChild(circle);
+      const paths = status === 'done'
+        ? ['m8.5 12.5 2.4 2.4 4.8-5.2']
+        : status === 'warn'
+          ? ['M12 8v4.5', 'M12 16h.01']
+          : ['m9.2 9.2 5.6 5.6', 'm14.8 9.2-5.6 5.6'];
+      paths.forEach((d) => {
+        const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        p.setAttribute('d', d);
+        svg.appendChild(p);
+      });
+      return svg;
+    }
+
+    function scrollAutomationConsoleIfSticky() {
+      const consoleNode = document.getElementById('automation-console');
+      if (consoleNode && automationStickToBottom) {
         automationProgrammaticScroll = true;
         consoleNode.scrollTop = consoleNode.scrollHeight;
         requestAnimationFrame(() => { automationProgrammaticScroll = false; });
@@ -5177,7 +6365,279 @@
       scheduleFindRefresh();
     }
 
+    function markAutomationStarted() {
+      const consoleNode = document.getElementById('automation-console');
+      document.getElementById('automation-clear').disabled = false;
+      if (!automationStarted) {
+        automationStarted = true;
+        consoleNode.querySelector('.auto-idle-line')?.remove();
+        consoleNode.querySelector('.automation-console-cursor')?.closest('.automation-console-line')?.remove();
+      }
+      return consoleNode;
+    }
+
+    function createAutomationAction(title) {
+      const consoleNode = markAutomationStarted();
+      const startedAt = Date.now();
+      const wrap = document.createElement('div');
+      wrap.className = 'auto-run is-running';
+      const row = document.createElement('div');
+      row.className = 'auto-event';
+      const icon = createMorphPromptIcon('running');
+      const textNode = document.createElement('span');
+      textNode.className = 'auto-event-text';
+      textNode.textContent = title;
+      const metaNode = document.createElement('span');
+      metaNode.className = 'auto-run-meta';
+      metaNode.textContent = '0 с';
+      row.append(icon.el, textNode, metaNode);
+      wrap.append(row);
+      consoleNode.append(wrap);
+      scrollAutomationConsoleIfSticky();
+
+      let finished = false;
+      const elapsedLabel = () => formatElapsedRu(Date.now() - startedAt);
+      const tick = () => {
+        if (finished || !wrap.isConnected) {
+          stopAutoTimer(tick);
+          return;
+        }
+        metaNode.textContent = elapsedLabel();
+      };
+      registerAutoTimer(tick);
+
+      return {
+        finish(status = 'done', summary = '', errorDetail = '') {
+          if (finished) return;
+          finished = true;
+          stopAutoTimer(tick);
+          icon.setStatus(status);
+          wrap.classList.remove('is-running', 'is-done', 'is-warn', 'is-error');
+          wrap.classList.add(`is-${status}`);
+          row.classList.toggle('warn', status === 'warn');
+          row.classList.toggle('error', status === 'error');
+          textNode.textContent = summary ? `${title} · ${summary}` : title;
+          metaNode.textContent = elapsedLabel();
+          if (errorDetail) {
+            const errLine = document.createElement('div');
+            errLine.className = 'auto-action-error';
+            errLine.textContent = String(errorDetail);
+            wrap.append(errLine);
+          }
+          scrollAutomationConsoleIfSticky();
+        },
+      };
+    }
+
+    function createAutomationRun(title) {
+      const consoleNode = markAutomationStarted();
+      const startedAt = Date.now();
+
+      const root = document.createElement('div');
+      root.className = 'auto-run is-running';
+      let userToggled = false;
+      let finished = false;
+      let hasWarn = false;
+      let hasError = false;
+      let currentStep = null;
+
+      const toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.className = 'auto-run-toggle';
+      toggle.setAttribute('aria-expanded', 'false');
+
+      const runIcon = createMorphPromptIcon('running');
+
+      const labelNode = document.createElement('span');
+      labelNode.className = 'auto-run-label';
+      labelNode.textContent = title;
+
+      const metaNode = document.createElement('span');
+      metaNode.className = 'auto-run-meta';
+      metaNode.textContent = '0 с';
+
+      const chevron = createSvgIcon(['m9 18 6-6-6-6'], '2');
+      chevron.classList.add('auto-run-chevron');
+
+      toggle.append(runIcon.el, labelNode, metaNode, chevron);
+
+      const body = document.createElement('div');
+      body.className = 'auto-run-body';
+
+      toggle.addEventListener('click', () => {
+        userToggled = true;
+        const open = root.classList.toggle('is-open');
+        toggle.setAttribute('aria-expanded', String(open));
+      });
+
+      root.append(toggle, body);
+      consoleNode.append(root);
+      scrollAutomationConsoleIfSticky();
+
+      const elapsedLabel = () => formatElapsedRu(Date.now() - startedAt);
+      const tickElapsed = () => {
+        if (finished || !root.isConnected) {
+          stopAutoTimer(tickElapsed);
+          return;
+        }
+        metaNode.textContent = elapsedLabel();
+      };
+      registerAutoTimer(tickElapsed);
+
+      const api = {
+        setLive(text) {
+          if (finished) return;
+          labelNode.textContent = text ? String(text) : title;
+          metaNode.textContent = elapsedLabel();
+        },
+        setMeta(text) {
+          metaNode.textContent = String(text || '');
+        },
+        getCurrentStep() {
+          return currentStep;
+        },
+        addStep(stepTitle) {
+          const stepStartedAt = Date.now();
+          const stepEl = document.createElement('div');
+          stepEl.className = 'auto-step is-running is-empty';
+          let stepUserToggled = false;
+          let stepFinished = false;
+          let itemCount = 0;
+
+          const stepBtn = document.createElement('button');
+          stepBtn.type = 'button';
+          stepBtn.className = 'auto-step-toggle';
+          stepBtn.setAttribute('aria-expanded', 'false');
+
+          const stepIcon = createMorphPromptIcon('running');
+
+          const stepTitleNode = document.createElement('span');
+          stepTitleNode.className = 'auto-step-title';
+          stepTitleNode.textContent = stepTitle;
+
+          const stepMeta = document.createElement('span');
+          stepMeta.className = 'auto-step-meta';
+
+          const stepChev = createSvgIcon(['m9 18 6-6-6-6'], '2');
+          stepChev.classList.add('auto-step-chevron');
+
+          stepBtn.append(stepIcon.el, stepTitleNode, stepMeta, stepChev);
+
+          const items = document.createElement('div');
+          items.className = 'auto-step-items';
+
+          stepBtn.addEventListener('click', () => {
+            if (!itemCount) return;
+            stepUserToggled = true;
+            const open = stepEl.classList.toggle('is-open');
+            stepBtn.setAttribute('aria-expanded', String(open));
+          });
+
+          stepEl.append(stepBtn, items);
+          body.append(stepEl);
+          scrollAutomationConsoleIfSticky();
+
+          const stepApi = {
+            log(text, tone = '') {
+              itemCount += 1;
+              stepEl.classList.remove('is-empty');
+              const line = document.createElement('div');
+              line.className = `auto-step-line ${tone}`.trim();
+              line.textContent = String(text);
+              items.append(line);
+              if (tone === 'warn') hasWarn = true;
+              if (tone === 'error') hasError = true;
+              if (stepEl.classList.contains('is-open')) {
+                items.scrollTop = items.scrollHeight;
+              }
+              scrollAutomationConsoleIfSticky();
+            },
+            setMeta(text) {
+              stepMeta.textContent = String(text || '');
+            },
+            finish(status = 'done', meta = '') {
+              if (stepFinished) return;
+              stepFinished = true;
+              stepIcon.setStatus(status);
+              stepEl.classList.remove('is-running', 'is-done', 'is-warn', 'is-error');
+              stepEl.classList.add(`is-${status}`);
+              if (status === 'warn') hasWarn = true;
+              if (status === 'error') hasError = true;
+              if (meta) {
+                stepMeta.textContent = `· ${meta}`;
+              } else {
+                stepMeta.textContent = `· ${formatElapsedRu(Date.now() - stepStartedAt)}`;
+              }
+              if (status === 'error' && itemCount && !stepUserToggled) {
+                stepEl.classList.add('is-open');
+                stepBtn.setAttribute('aria-expanded', 'true');
+              } else if (!stepUserToggled && status !== 'error') {
+                stepEl.classList.remove('is-open');
+                stepBtn.setAttribute('aria-expanded', 'false');
+              }
+              scrollAutomationConsoleIfSticky();
+            },
+          };
+
+          currentStep = stepApi;
+          return stepApi;
+        },
+        finish(status = 'done', meta = '') {
+          if (finished) return;
+          finished = true;
+          runIcon.setStatus(status === 'error' || hasError ? 'error' : (status === 'warn' || hasWarn ? 'warn' : 'done'));
+          stopAutoTimer(tickElapsed);
+          const finalStatus = status === 'error' || hasError
+            ? 'error'
+            : (status === 'warn' || hasWarn ? 'warn' : 'done');
+          root.classList.remove('is-running', 'is-done', 'is-warn', 'is-error');
+          root.classList.add(`is-${finalStatus}`);
+          labelNode.textContent = meta ? `${title} · ${meta}` : title;
+          metaNode.textContent = elapsedLabel();
+          if (finalStatus === 'error' && !userToggled) {
+            root.classList.add('is-open');
+            toggle.setAttribute('aria-expanded', 'true');
+          } else if (!userToggled) {
+            root.classList.remove('is-open');
+            toggle.setAttribute('aria-expanded', 'false');
+          }
+          scrollAutomationConsoleIfSticky();
+        },
+      };
+      return api;
+    }
+
+    function appendAutomationLog(text, tone = '') {
+      if (activeAutomationRun) {
+        const step = activeAutomationRun.getCurrentStep() || activeAutomationRun.addStep('События');
+        step.log(text, tone === 'warn' ? 'warn' : '');
+        return;
+      }
+      const consoleNode = markAutomationStarted();
+      const row = document.createElement('div');
+      row.className = `auto-event ${tone}`.trim();
+      const icon = createMorphPromptIcon(tone === 'warn' ? 'warn' : 'done');
+      const textNode = document.createElement('span');
+      textNode.className = 'auto-event-text';
+      textNode.textContent = String(text);
+      row.append(icon.el, textNode);
+      consoleNode.append(row);
+      scrollAutomationConsoleIfSticky();
+    }
+
     function clearAutomationConsole() {
+      activeAutoSpinners.clear();
+      activeAutoTimers.clear();
+      if (autoSpinnerTimer) {
+        window.clearInterval(autoSpinnerTimer);
+        autoSpinnerTimer = 0;
+      }
+      if (autoElapsedTimer) {
+        window.clearInterval(autoElapsedTimer);
+        autoElapsedTimer = 0;
+      }
+      activeAutomationRun = null;
+      lastShownDayWarningsKey = '';
       document.getElementById('automation-console').replaceChildren();
       automationStickToBottom = true;
       document.getElementById('automation-state').textContent = 'Готово';
@@ -5250,6 +6710,8 @@
           nickname: person.nickname || steamId,
           steamId,
           rank: rank || (prev ? prev.rank : ''),
+          tableRank: String(person.rank || '').trim(),
+          section: String(person.section || '').trim(),
           restartPoints: nextRestart,
           totalPoints: nextTotal,
           hours: nextHours,
@@ -5260,16 +6722,30 @@
       return [...results.values()].filter((item) => item.rank && (!collectHours || item.hours));
     }
 
+    function isJuniorAdminClient(item) {
+      const section = String(item?.section || '').trim();
+      if (section) {
+        return section.toLowerCase().includes('младш');
+      }
+      const rankSrc = String(item?.tableRank || item?.rank || '').trim();
+      return /^[1-4]_lvl$/i.test(rankSrc);
+    }
+
     function renderDayTop(results) {
       const eligible = results.filter((item) => {
-        const level = Number(String(item.tableRank || '').match(/^(\d)_lvl$/)?.[1] || 99);
-        return level < 5 && item.restartPoints > 0;
+        const rowNum = Number(item?.row ?? 1);
+        return rowNum > 0 && isJuniorAdminClient(item) && Number(item?.restartPoints || 0) > 0;
       });
       const groups = [...new Set(eligible.map((item) => item.restartPoints))].sort((a, b) => b - a).slice(0, 3);
       const fragment = document.createDocumentFragment();
       [0, 1, 2].forEach((index) => {
         const score = groups[index];
-        const names = score === undefined ? '-' : eligible.filter((item) => item.restartPoints === score).map((item) => item.nickname).join('/');
+        const winners = score === undefined
+          ? []
+          : eligible
+              .filter((item) => item.restartPoints === score)
+              .sort((a, b) => Number(a.row || 0) - Number(b.row || 0));
+        const names = winners.length ? winners.map((item) => item.nickname).join('/') : '-';
         const row = document.createElement('div');
         row.className = 'day-top-row';
         const place = document.createElement('span');
@@ -5277,7 +6753,8 @@
         place.textContent = `0${index + 1}`;
         const name = document.createElement('span');
         name.className = 'day-top-name';
-        name.textContent = names || '-';
+        name.textContent = names;
+        if (names !== '-') name.title = names;
         const scoreSpan = document.createElement('span');
         scoreSpan.className = 'day-top-score';
         scoreSpan.textContent = score === undefined ? '-' : `${score} б.`;
@@ -5292,7 +6769,8 @@
       const useRust = typeof window.utool?.api?.parse_automation_results === 'function';
       const peopleJson = useRust ? JSON.stringify(people) : '';
       for (let attempt = 0; attempt < attempts; attempt += 1) {
-        await wait(450);
+        await checkAutomationControl();
+        await waitWithControl(450);
         let results = [];
         if (useRust) {
           const parsed = await window.utool.api.parse_automation_results(peopleJson, collectHours, collectPoints);
@@ -5310,9 +6788,10 @@
     async function waitForConsoleCapture(attempts = 20) {
       let state = null;
       for (let attempt = 0; attempt < attempts; attempt += 1) {
+        await checkAutomationControl();
         state = await window.utool.api.get_automation_output();
         if (state?.ready) return state;
-        if (attempt < attempts - 1) await wait(500);
+        if (attempt < attempts - 1) await waitWithControl(500);
       }
       return state;
     }
@@ -5406,17 +6885,26 @@
     }
 
     async function runAutomation(kind) {
-      if (automationRunning) return;
+      if (automationRunning || copyInFlight) return;
       automationRunning = true;
+      resetAutomationControlState();
       const runButton = document.getElementById('rating-run');
-      document.getElementById('day-top-copy').disabled = true;
-      if (kind === 'run') { lastFilledResults = null; dayReportReady = false; }
       const syncButton = document.getElementById('rating-sync');
+      const fetchButton = document.getElementById('rating-fetch');
+      clearCopyFeedback();
       runButton.disabled = true;
       syncButton.disabled = true;
+      fetchButton.disabled = true;
+      syncDayTopControls();
       document.getElementById('automation-state').textContent = 'Чтение';
+      const runTitle = kind === 'sync' ? 'Сверка варнов и предов' : 'Заполнение рейтинга';
+      const run = createAutomationRun(runTitle);
+      activeAutomationRun = run;
+      let activeStep = null;
+      let finishWarnCount = 0;
       try {
         const googleStatus = await window.utool.api.google_status();
+        await checkAutomationControl();
         renderRatingStatus(googleStatus);
         runButton.disabled = true;
         syncButton.disabled = true;
@@ -5426,18 +6914,21 @@
         if (!googleStatus.hasAccess) {
           throw new Error(googleStatus.message || 'Нет доступа к таблице.');
         }
+        activeStep = run.addStep('Состав', 'roster');
+        run.setLive('Сверяю состав…');
         const localPeople = currentRatingPeople.filter((person) => String(person.steamId || '').trim());
         let people = [];
         let rosterMatchedRemote = true;
         if (!localPeople.length) {
-          appendAutomationLog(kind === 'sync' ? 'Беру данные для синхронизации варнов и предов…' : 'Состав в программе пуст, загружаю из таблицы…');
+          activeStep.log(kind === 'sync' ? 'Беру данные для синхронизации варнов и предов…' : 'Состав в программе пуст, загружаю из таблицы…');
           const result = await window.utool.api.rating_read();
           renderRatingData(result);
           people = currentRatingPeople.filter((person) => String(person.steamId || '').trim());
           if (!people.length) throw new Error('В таблице не найдено ни одного SteamID.');
-          appendAutomationLog(`Состав загружен: ${people.length} человек`);
+          activeStep.log(`Состав загружен: ${people.length} чел.`);
+          activeStep.finish('done', `${people.length} чел.`);
         } else {
-          appendAutomationLog('Сверяю текущий состав с Google Таблицей…');
+          activeStep.log('Сверяю текущий состав с Google Таблицей…');
           const remoteResult = await window.utool.api.rating_read();
           const remotePeople = (Array.isArray(remoteResult?.people) ? remoteResult.people : [])
             .filter((person) => String(person.steamId || '').trim());
@@ -5448,25 +6939,29 @@
           if (missingInLocal.length || extraInLocal.length) {
             rosterMatchedRemote = false;
             document.getElementById('automation-state').textContent = 'Проверка';
-            appendAutomationLog(
-              `Состав отличается от таблицы (нет у вас: ${missingInLocal.length}, лишних у вас: ${extraInLocal.length}).`,
-              'warn'
-            );
+            activeStep.log(`Состав отличается (нет у вас: ${missingInLocal.length}, лишних: ${extraInLocal.length}).`, 'warn');
+            finishWarnCount += 1;
             const proceed = await confirmRosterDiff(missingInLocal, extraInLocal);
             if (!proceed) {
-              appendAutomationLog('Операция отменена пользователем: состав отличается от таблицы.', 'warn');
+              activeStep.log('Операция отменена пользователем.', 'warn');
+              activeStep.finish('warn', 'отменено');
+              run.finish('warn', 'отменено');
               document.getElementById('automation-state').textContent = 'Отменено';
               return;
             }
-            appendAutomationLog(`Продолжаю с текущим составом: ${localPeople.length} чел.`);
+            activeStep.log(`Продолжаю с текущим составом: ${localPeople.length} чел.`);
+            activeStep.finish('warn', `${localPeople.length} чел. · правки`);
           } else {
-            appendAutomationLog(`Состав актуален: ${localPeople.length} чел.`);
+            activeStep.log(`Состав актуален: ${localPeople.length} чел.`);
+            activeStep.finish('done', `${localPeople.length} чел.`);
           }
           people = localPeople.map((person) => {
             const remote = remoteBySteam.get(String(person.steamId).trim().toUpperCase());
             return remote ? { ...person, row: Number(remote.row) } : { ...person };
           });
         }
+        await checkAutomationControl();
+        activeStep = run.addStep('Опрос игры (!info)', 'poll');
         const cachedBySteamId = new Map(cachedGameResults.map((item) => [String(item.steamId).toUpperCase(), item]));
         const cacheFresh = kind !== 'sync'
           && cachedGameResults.length
@@ -5474,25 +6969,35 @@
           && people.every((person) => cachedBySteamId.has(String(person.steamId).toUpperCase()));
         if (cacheFresh) {
           const ageMinutes = Math.max(1, Math.floor((Date.now() - lastGameInfoAt) / 60000));
-          appendAutomationLog(`Использую игровые данные из кеша (${ageMinutes} мин.)`);
+          activeStep.log(`Использую игровые данные из кеша (${ageMinutes} мин.)`);
+          run.setLive(`Кеш (${ageMinutes} мин.)`);
           cachedGameResults = people.map((person) => {
             const cached = cachedBySteamId.get(String(person.steamId).toUpperCase());
             return { ...cached, row: Number(person.row), nickname: person.nickname || cached.nickname };
           });
         } else {
-          appendAutomationLog('Проверяю перехват серверной консоли…');
+          run.setLive('Проверка перехвата консоли…');
+          activeStep.log('Проверяю перехват серверной консоли…');
           const captureState = await waitForConsoleCapture();
           if (!captureState?.ready) throw new Error('Перехват серверной консоли не активировался за 10 секунд. Перезапустите Garry’s Mod после обновления UTool.');
           await window.utool.api.clear_automation_output();
           document.getElementById('automation-state').textContent = 'Опрос';
           for (let index = 0; index < people.length; index += 1) {
+            await checkAutomationControl();
             const person = people[index];
-            appendAutomationLog(`!info ${person.nickname || person.steamId}`);
+            const label = person.nickname || person.steamId;
+            run.setLive(`Опрос ${index + 1}/${people.length} · !info ${label}`);
+            activeStep.setMeta(`${index + 1}/${people.length}`);
+            activeStep.log(`!info ${label}`);
             const commandResult = await window.utool.api.send_command(`ba info ${person.steamId}`);
-            if (!commandResult?.ok) appendAutomationLog(`${person.nickname || person.steamId}: ${commandResult?.message || 'команда не отправлена'}`, 'warn');
-            if (index < people.length - 1) await wait(650);
+            if (!commandResult?.ok) {
+              activeStep.log(`${label}: ${commandResult?.message || 'команда не отправлена'}`, 'warn');
+              finishWarnCount += 1;
+            }
+            if (index < people.length - 1) await waitWithControl(650);
           }
-          appendAutomationLog('Команды отправлены. Разбираю ответы консоли…');
+          run.setLive('Разбираю ответы консоли…');
+          activeStep.log('Команды отправлены. Разбираю ответы консоли…');
           document.getElementById('automation-state').textContent = 'Обработка';
           cachedGameResults = await collectGameResults(people);
           if (!cachedGameResults.length) throw new Error('Консоль не вернула ни одного полного ответа ba info.');
@@ -5501,10 +7006,13 @@
         let receivedSteamIds = new Set(cachedGameResults.map((item) => String(item.steamId).toUpperCase()));
         let missingPeople = people.filter((person) => !receivedSteamIds.has(String(person.steamId).toUpperCase()));
         if (missingPeople.length) {
-          appendAutomationLog(`Повторяю запрос для: ${missingPeople.map((person) => person.nickname || person.steamId).join(', ')}`);
+          const retryNames = missingPeople.map((person) => person.nickname || person.steamId).join(', ');
+          run.setLive(`Повторный опрос (${missingPeople.length})…`);
+          activeStep.log(`Повторяю запрос для: ${retryNames}`);
           for (const person of missingPeople) {
+            await checkAutomationControl();
             await window.utool.api.send_command(`ba info ${person.steamId}`);
-            await wait(650);
+            await waitWithControl(650);
           }
           cachedGameResults = await collectGameResults(people, 30);
           receivedSteamIds = new Set(cachedGameResults.map((item) => String(item.steamId).toUpperCase()));
@@ -5513,60 +7021,117 @@
         if (missingPeople.length) {
           throw new Error(`Не получены полные ответы ba info: ${missingPeople.map((person) => person.nickname || person.steamId).join(', ')}. Таблица не изменена.`);
         }
-        appendAutomationLog('Ответы консоли проанализированы.');
         const tableBySteamId = new Map(people.map((person) => [String(person.steamId).trim().toUpperCase(), person]));
+        let pollWarns = 0;
         cachedGameResults.forEach((item) => {
           const tablePerson = tableBySteamId.get(String(item.steamId).trim().toUpperCase());
           const tableRank = String(tablePerson?.rank || '').trim();
+          const tableSection = String(tablePerson?.section || '').trim();
           const gameRank = String(item.rank || '').trim();
           item.tableRank = tableRank;
+          item.section = tableSection || String(item.section || '').trim();
           if (tableRank && gameRank && tableRank.toLowerCase() !== gameRank.toLowerCase()) {
-            appendAutomationLog(`Ранг у "${item.nickname}" отличается: в таблице "${tableRank}", в игре "${gameRank}"`, 'warn');
+            activeStep.log(`Ранг «${item.nickname}»: в таблице ${tableRank}, в игре ${gameRank}`, 'warn');
+            pollWarns += 1;
           }
-          if (!/^[1-9]_lvl$/.test(item.rank)) appendAutomationLog(`Заметил что у "${item.nickname}" не наборный ранг "${item.rank}"`, 'warn');
+          if (!/^[1-9]_lvl$/.test(item.rank)) {
+            activeStep.log(`У «${item.nickname}» не наборный ранг: ${item.rank}`, 'warn');
+            pollWarns += 1;
+          }
         });
-        appendAutomationLog(`Распознано ответов: ${cachedGameResults.length}/${people.length}`);
-        renderDayTop(cachedGameResults);
+        finishWarnCount += pollWarns;
+        activeStep.log(`Распознано ответов: ${cachedGameResults.length}/${people.length}`);
+        activeStep.finish(pollWarns ? 'warn' : 'done', `${cachedGameResults.length}/${people.length}${pollWarns ? ` · ${pollWarns} замеч.` : ''}`);
+
+        await checkAutomationControl();
         document.getElementById('automation-state').textContent = 'Запись';
+        lastFilledResults = null;
+        dayReportReady = false;
+        activeStep = run.addStep('Запись в Google Таблицу', 'write');
         if (kind === 'sync') {
-          appendAutomationLog('Синхронизирую варны и преды…');
+          run.setLive('Записываю варны и преды…');
+          activeStep.log('Синхронизирую варны и преды…');
           const syncRes = await window.utool.api.rating_sync_results(JSON.stringify(cachedGameResults));
           if (rosterMatchedRemote) renderRatingData(syncRes);
-          appendAutomationLog('Варны и преды синхронизированы.');
+          activeStep.log('Варны и преды синхронизированы.');
+          activeStep.finish('done', 'варны и преды');
           await refreshUndoStatus();
         } else {
-          appendAutomationLog('Переношу данные из «Сегодня» в «Вчера»…');
-          appendAutomationLog('Заполняю таблицу новыми данными…');
+          run.setLive('Записываю часы и баллы…');
+          activeStep.log('Переношу данные из «Сегодня» в «Вчера» и записываю новые…');
           const applyRes = await window.utool.api.rating_apply_results(JSON.stringify(cachedGameResults));
           if (rosterMatchedRemote) renderRatingData(applyRes);
-          appendAutomationLog('Таблица заполнена.');
+          activeStep.log('Таблица заполнена.');
+          activeStep.finish('done', 'часы и баллы');
           await refreshUndoStatus();
-          lastFilledResults = cachedGameResults.map((item) => ({ ...item }));
-          appendAutomationLog('Проверяю норму и формирую итоги дня…');
+        }
+
+        lastFilledResults = cachedGameResults.map((item) => ({ ...item }));
+        renderDayTop(lastFilledResults);
+        if (typeof window.utool?.api?.work_plan_calculate === 'function') {
           try {
-            await window.utool.api.finalize_day_report(JSON.stringify(lastFilledResults));
-          } catch (error) {
-            throw new Error(`Часы и баллы уже записаны. Итоги не завершены: ${error.message || error}. Для повтора итогов нажмите «Копировать» в «Топ дня», не заполняйте рейтинг заново.`);
+            const wpCalc = await window.utool.api.work_plan_calculate(JSON.stringify(cachedGameResults));
+            if (typeof applyWorkPlanSnapshot === 'function') applyWorkPlanSnapshot(wpCalc);
+          } catch {}
+        }
+        await refreshDefaultReportDate(false);
+        activeStep = run.addStep('Топ дня и Discord ID', 'top');
+        run.setLive('Готовлю топ дня…');
+        try {
+          const fin = await window.utool.api.finalize_day_report(JSON.stringify(lastFilledResults), selectedReportDateIso);
+          if (Array.isArray(fin?.top)) renderDayTopFromBuilt(fin.top);
+          const finWarnings = Array.isArray(fin?.warnings) ? fin.warnings.map(String) : [];
+          lastShownDayWarningsKey = JSON.stringify(finWarnings);
+          if (finWarnings.length) {
+            finWarnings.forEach((w) => activeStep.log(w, 'warn'));
+            finishWarnCount += finWarnings.length;
+            activeStep.finish('warn', `${finWarnings.length} замеч.`);
+          } else {
+            activeStep.log('Все призеры сопоставлены с Discord ID.');
+            activeStep.finish('done', 'готов');
           }
           dayReportReady = true;
-          appendAutomationLog('Итоги готовы. Недельные счётчики младших обработаны.');
+        } catch (error) {
+          dayReportReady = false;
+          const errText = `Не удалось заранее прочитать Discord ID: ${error.message || error}. Нажмите «Копировать» для повтора.`;
+          activeStep.log(errText, 'warn');
+          finishWarnCount += 1;
+          activeStep.finish('warn', 'отложено');
         }
+        const summaryMeta = finishWarnCount
+          ? `${cachedGameResults.length}/${people.length} · ${finishWarnCount} замеч.`
+          : `${cachedGameResults.length}/${people.length}`;
+        run.finish(finishWarnCount ? 'warn' : 'done', summaryMeta);
         document.getElementById('automation-state').textContent = 'Завершено';
       } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        appendAutomationLog(`Запуск остановлен: ${message}`, 'warn');
-        document.getElementById('automation-state').textContent = 'Ошибка';
-        await refreshRatingAuthState();
-        document.getElementById('rating-status-copy').textContent = message;
+        if (error instanceof AutomationStoppedError) {
+          if (activeStep) {
+            activeStep.log('Остановлено пользователем.', 'warn');
+            activeStep.finish('warn', 'остановлено');
+          }
+          run.finish('warn', 'остановлено');
+          document.getElementById('automation-state').textContent = 'Остановлено';
+        } else {
+          const message = error instanceof Error ? error.message : String(error);
+          if (activeStep) {
+            activeStep.log(message, 'error');
+            activeStep.finish('error', 'ошибка');
+          }
+          appendAutomationLog(`Запуск остановлен: ${message}`, 'warn');
+          run.finish('error', 'ошибка');
+          document.getElementById('automation-state').textContent = 'Ошибка';
+          await refreshRatingAuthState();
+          document.getElementById('rating-status-copy').textContent = message;
+        }
       } finally {
+        activeAutomationRun = null;
         automationRunning = false;
+        resetAutomationControlState();
         runButton.disabled = false;
         syncButton.disabled = false;
-        document.getElementById('day-top-copy').disabled = !lastFilledResults;
-        document.getElementById('day-top-copy').title = lastFilledResults
-          ? (dayReportReady ? 'Скопировать итоги за вчера по Москве' : 'Повторить подготовку итогов и скопировать')
-          : 'Сначала заполните рейтинг';
+        fetchButton.disabled = !googleConnected;
         document.getElementById('rating-undo').disabled = !googleConnected || !ratingUndoAvailable;
+        syncDayTopControls();
       }
     }
 
@@ -5785,7 +7350,7 @@
     }
 
     async function undoLastFill(actionId) {
-      if (automationRunning || undoModalBusy || !actionId) return;
+      if (automationRunning || copyInFlight || undoModalBusy || !actionId) return;
       const action = ratingUndoActions.find((item) => item.id === actionId);
       disarmUndoRestore();
       closeUndoHistory();
@@ -5793,37 +7358,50 @@
       undoModalBusy = true;
       document.getElementById('rating-run').disabled = true;
       document.getElementById('rating-sync').disabled = true;
+      document.getElementById('rating-fetch').disabled = true;
       document.getElementById('rating-undo').disabled = true;
+      clearCopyFeedback();
+      syncDayTopControls();
       document.getElementById('automation-state').textContent = 'Отмена';
-      appendAutomationLog(`Отменяю: ${action?.label || 'Заполнение рейтинга'}…`);
+      const act = createAutomationAction(`Отмена: ${action?.label || 'Заполнение рейтинга'}`);
       try {
         renderRatingData(await window.utool.api.rating_undo_fill(actionId));
-        cachedGameResults = [];
-        lastGameInfoAt = 0;
-        appendAutomationLog('Выбранное заполнение отменено.');
+        if (action?.category !== 'discipline') {
+          cachedGameResults = [];
+          lastGameInfoAt = 0;
+          lastFilledResults = null;
+          dayReportReady = false;
+          lastShownDayWarningsKey = '';
+          resetDayTopRows();
+          if (typeof markWorkPlanStale === 'function') markWorkPlanStale();
+        }
+        act.finish('done', 'готово');
         document.getElementById('automation-state').textContent = 'Завершено';
       } catch (error) {
-        appendAutomationLog(String(error), 'warn');
+        act.finish('error', 'ошибка', String(error));
         document.getElementById('automation-state').textContent = 'Ошибка';
       } finally {
         automationRunning = false;
         undoModalBusy = false;
         document.getElementById('rating-run').disabled = !googleConnected;
         document.getElementById('rating-sync').disabled = !googleConnected;
+        document.getElementById('rating-fetch').disabled = !googleConnected;
+        syncDayTopControls();
         await refreshUndoStatus();
       }
     }
 
     async function fetchTableData(openRoster = true) {
+      if (automationRunning || undoModalBusy) return;
       document.getElementById('automation-state').textContent = 'Чтение';
-      appendAutomationLog('Получаю актуальные данные из таблицы…');
+      const act = createAutomationAction('Загрузка состава');
       try {
         renderRatingData(await window.utool.api.rating_read());
-        appendAutomationLog(`Получено записей: ${currentRatingPeople.length}`);
+        act.finish('done', `${currentRatingPeople.length} чел.`);
         document.getElementById('automation-state').textContent = 'Готово';
         if (openRoster) setRosterOpen(true);
       } catch (error) {
-        appendAutomationLog(String(error), 'warn');
+        act.finish('error', 'ошибка', String(error));
         document.getElementById('automation-state').textContent = 'Ошибка';
         await refreshRatingAuthState();
       }
@@ -5836,7 +7414,11 @@
         if (googleSessionPresent) {
           lastFilledResults = null;
           dayReportReady = false;
-          document.getElementById('day-top-copy').disabled = true;
+          cachedGameResults = [];
+          lastGameInfoAt = 0;
+          clearCopyFeedback();
+          resetDayTopRows();
+          syncDayTopControls();
           renderRatingStatus(await window.utool.api.google_sign_out());
           renderUndoStatus(null);
           currentRatingPeople = [];
@@ -6700,6 +8282,7 @@
         const loadedConfig = await window.utool.api.table_config_get();
         if (loadedConfig && typeof loadedConfig === 'object') {
           tableVisualConfig = {
+            ...loadedConfig,
             spreadsheetId: loadedConfig.spreadsheetId || '',
             sheets: loadedConfig.sheets && typeof loadedConfig.sheets === 'object' ? loadedConfig.sheets : {}
           };
@@ -6770,6 +8353,876 @@
       }
     }
 
+    let workPlanFeedbackTimer = 0;
+    let workPlanCloseFeedbackTimer = 0;
+    let workPlanCopyBusy = false;
+
+    const WORK_PLAN_STORAGE_KEY = 'utool.workPlan.v1';
+    const WORK_PLAN_SLOTS = ['14:00', '17:00', '20:00'];
+    const WORK_PLAN_STALE_MS = 2 * 60 * 1000;
+    const WORK_PLAN_DEFAULT_ROLES = ['1545372310289121290', '1273038671985250361'];
+
+    function defaultWorkPlanSlotMsk() {
+      const msk = new Date(Date.now() + 3 * 3600 * 1000);
+      const mins = msk.getUTCHours() * 60 + msk.getUTCMinutes();
+      if (mins < 15 * 60 + 30) return '14:00';
+      if (mins < 18 * 60 + 30) return '17:00';
+      return '20:00';
+    }
+
+    function createDefaultWorkPlanState(dateIso = computeFallbackReportDateIso()) {
+      return {
+        dateIso,
+        pointsGoal: 450,
+        hoursGoal: 95,
+        hoursGoalMin: 95 * 60,
+        tellAllGoal: 5,
+        friendsGoal: 2,
+        reviewsGoal: 5,
+        pointsDone: null,
+        hoursSec: null,
+        hasSnapshot: false,
+        updatedAt: 0,
+        tellAllDone: 0,
+        friendsDone: 0,
+        reviewsDone: 0,
+        expanded: false,
+        selectedSlot: defaultWorkPlanSlotMsk(),
+        reportRoleIds: [...WORK_PLAN_DEFAULT_ROLES],
+      };
+    }
+
+    function normalizeInt(val, fallback, minVal = 0, maxVal = 999999) {
+      const num = Number(val);
+      if (!Number.isFinite(num)) return fallback;
+      return Math.min(maxVal, Math.max(minVal, Math.round(num)));
+    }
+
+    function loadWorkPlanState() {
+      const todayIso = selectedReportDateIso || computeFallbackReportDateIso();
+      const base = createDefaultWorkPlanState(todayIso);
+      try {
+        const raw = localStorage.getItem(WORK_PLAN_STORAGE_KEY);
+        if (!raw) return base;
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object') return base;
+        base.pointsGoal = normalizeInt(parsed.pointsGoal, 450, 1, 99999);
+        if (parsed.hoursGoalMin !== undefined && Number.isFinite(Number(parsed.hoursGoalMin))) {
+          base.hoursGoalMin = normalizeInt(parsed.hoursGoalMin, 95 * 60, 1, 599999);
+        } else {
+          base.hoursGoalMin = normalizeInt(parsed.hoursGoal, 95, 1, 9999) * 60;
+        }
+        base.hoursGoal = Math.round(base.hoursGoalMin / 60);
+        base.tellAllGoal = normalizeInt(parsed.tellAllGoal, 5, 0, 999);
+        base.friendsGoal = normalizeInt(parsed.friendsGoal, 2, 0, 999);
+        base.reviewsGoal = normalizeInt(parsed.reviewsGoal, 5, 0, 999);
+        base.expanded = Boolean(parsed.expanded);
+        if (Array.isArray(parsed.reportRoleIds)) {
+          const validRoles = parsed.reportRoleIds
+            .map((id) => String(id || '').trim())
+            .filter((id) => /^\d{15,22}$/.test(id));
+          if (validRoles.length) base.reportRoleIds = validRoles;
+        }
+        if (parsed.dateIso === todayIso) {
+          base.pointsDone = parsed.hasSnapshot && Number.isFinite(Number(parsed.pointsDone)) ? Math.max(0, Math.round(Number(parsed.pointsDone))) : null;
+          base.hoursSec = parsed.hasSnapshot && Number.isFinite(Number(parsed.hoursSec)) ? Math.max(0, Math.round(Number(parsed.hoursSec))) : null;
+          base.hasSnapshot = Boolean(parsed.hasSnapshot && base.pointsDone !== null && base.hoursSec !== null);
+          base.updatedAt = base.hasSnapshot && Number.isFinite(Number(parsed.updatedAt)) ? Number(parsed.updatedAt) : 0;
+          base.tellAllDone = normalizeInt(parsed.tellAllDone, 0, 0, 999);
+          base.friendsDone = normalizeInt(parsed.friendsDone, 0, 0, 999);
+          base.reviewsDone = normalizeInt(parsed.reviewsDone, 0, 0, 999);
+          if (WORK_PLAN_SLOTS.includes(parsed.selectedSlot)) base.selectedSlot = parsed.selectedSlot;
+        }
+      } catch {}
+      return base;
+    }
+
+    let workPlanState = loadWorkPlanState();
+
+    function saveWorkPlanState() {
+      try {
+        localStorage.setItem(WORK_PLAN_STORAGE_KEY, JSON.stringify(workPlanState));
+      } catch {}
+    }
+
+    function ensureWorkPlanDate(dateIso) {
+      const target = typeof dateIso === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateIso)
+        ? dateIso
+        : computeFallbackReportDateIso();
+      if (workPlanState.dateIso === target) return;
+      workPlanState.dateIso = target;
+      workPlanState.pointsDone = null;
+      workPlanState.hoursSec = null;
+      workPlanState.hasSnapshot = false;
+      workPlanState.updatedAt = 0;
+      workPlanState.tellAllDone = 0;
+      workPlanState.friendsDone = 0;
+      workPlanState.reviewsDone = 0;
+      workPlanState.selectedSlot = defaultWorkPlanSlotMsk();
+      saveWorkPlanState();
+      renderWorkPlan();
+    }
+
+    function markWorkPlanStale() {
+      workPlanState.updatedAt = 0;
+      saveWorkPlanState();
+    }
+
+    function formatWorkPlanHours(totalSecs) {
+      const totalMin = Math.floor(Math.max(0, Number(totalSecs) || 0) / 60);
+      const h = Math.floor(totalMin / 60);
+      const m = totalMin % 60;
+      return `${h}:${String(m).padStart(2, '0')}`;
+    }
+
+    function calcWorkPlanPercent(done, goal) {
+      if (!Number.isFinite(goal) || goal <= 0) return 0;
+      return Math.round((Math.max(0, Number(done) || 0) / goal) * 100);
+    }
+
+    function applyWorkPlanSnapshot(calcRes) {
+      if (!calcRes || typeof calcRes !== 'object') return;
+      if (typeof calcRes.reportDateIso === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(calcRes.reportDateIso)) {
+        if (workPlanState.dateIso !== calcRes.reportDateIso) {
+          ensureWorkPlanDate(calcRes.reportDateIso);
+        }
+      }
+      workPlanState.pointsDone = Math.max(0, Math.round(Number(calcRes.points) || 0));
+      workPlanState.hoursSec = Math.max(0, Math.round(Number(calcRes.hoursSec) || 0));
+      workPlanState.hasSnapshot = true;
+      workPlanState.updatedAt = Date.now();
+      if (Array.isArray(calcRes.reportRoleIds)) {
+        const validRoles = calcRes.reportRoleIds
+          .map((id) => String(id || '').trim())
+          .filter((id) => /^\d{15,22}$/.test(id));
+        if (validRoles.length) workPlanState.reportRoleIds = validRoles;
+      }
+      saveWorkPlanState();
+      renderWorkPlan();
+    }
+
+    function syncWorkPlanControls() {
+      const busy = automationRunning || copyInFlight || undoModalBusy || workPlanCopyBusy;
+      const refreshBtn = document.getElementById('work-plan-refresh');
+      const copyBtn = document.getElementById('work-plan-copy');
+      const slotToggle = document.getElementById('work-plan-slot-toggle');
+      const closeShiftBtn = document.getElementById('work-plan-close-shift');
+      if (refreshBtn) refreshBtn.disabled = busy;
+      if (copyBtn) copyBtn.disabled = busy;
+      if (slotToggle) slotToggle.disabled = busy;
+      if (closeShiftBtn) closeShiftBtn.disabled = busy;
+      document.querySelectorAll('#work-plan .wp-inline-input').forEach((input) => {
+        input.disabled = busy;
+      });
+      document.querySelectorAll('[data-wp-step]').forEach((btn) => {
+        if (btn.dataset.wpDelta === '-1') {
+          const key = btn.dataset.wpStep;
+          btn.disabled = busy || (Number(workPlanState[key]) || 0) <= 0;
+        } else {
+          btn.disabled = busy;
+        }
+      });
+    }
+
+    function renderWorkPlan() {
+      const root = document.getElementById('work-plan');
+      const toggle = document.getElementById('work-plan-toggle');
+      const chevronBtn = document.getElementById('work-plan-chevron-btn');
+      const body = document.getElementById('work-plan-body');
+      if (!root || !toggle || !body) return;
+
+      root.classList.toggle('is-open', workPlanState.expanded);
+      toggle.setAttribute('aria-expanded', String(workPlanState.expanded));
+      if (chevronBtn) chevronBtn.setAttribute('aria-expanded', String(workPlanState.expanded));
+      body.hidden = !workPlanState.expanded;
+      if (!workPlanState.expanded) {
+        closeWorkPlanSlotMenu();
+      }
+
+      const ptsGoal = workPlanState.pointsGoal;
+      const hrsGoalMin = workPlanState.hoursGoalMin;
+      const ptsDoneEl = document.getElementById('wp-points-done');
+      const ptsPctEl = document.getElementById('wp-points-pct');
+      const ptsBarEl = document.getElementById('wp-points-bar');
+      const hrsDoneEl = document.getElementById('wp-hours-done');
+      const hrsPctEl = document.getElementById('wp-hours-pct');
+      const hrsBarEl = document.getElementById('wp-hours-bar');
+
+      if (workPlanState.hasSnapshot && workPlanState.pointsDone !== null && workPlanState.hoursSec !== null) {
+        const ptsPct = calcWorkPlanPercent(workPlanState.pointsDone, ptsGoal);
+        const hrsPct = calcWorkPlanPercent(workPlanState.hoursSec / 60, hrsGoalMin);
+        if (ptsDoneEl) ptsDoneEl.textContent = String(workPlanState.pointsDone);
+        if (ptsPctEl) ptsPctEl.textContent = `${ptsPct}%`;
+        if (ptsBarEl) ptsBarEl.style.width = `${Math.min(100, Math.max(0, ptsPct))}%`;
+        if (hrsDoneEl) hrsDoneEl.textContent = formatWorkPlanHours(workPlanState.hoursSec);
+        if (hrsPctEl) hrsPctEl.textContent = `${hrsPct}%`;
+        if (hrsBarEl) hrsBarEl.style.width = `${Math.min(100, Math.max(0, hrsPct))}%`;
+      } else {
+        if (ptsDoneEl) ptsDoneEl.textContent = '0';
+        if (ptsPctEl) ptsPctEl.textContent = '0%';
+        if (ptsBarEl) ptsBarEl.style.width = '0%';
+        if (hrsDoneEl) hrsDoneEl.textContent = '0:00';
+        if (hrsPctEl) hrsPctEl.textContent = '0%';
+        if (hrsBarEl) hrsBarEl.style.width = '0%';
+      }
+
+      const tellAllDoneEl = document.getElementById('wp-extra-tellall-done');
+      const friendsDoneEl = document.getElementById('wp-extra-friends-done');
+      const reviewsDoneEl = document.getElementById('wp-extra-reviews-done');
+      if (tellAllDoneEl) tellAllDoneEl.textContent = String(workPlanState.tellAllDone);
+      if (friendsDoneEl) friendsDoneEl.textContent = String(workPlanState.friendsDone);
+      if (reviewsDoneEl) reviewsDoneEl.textContent = String(workPlanState.reviewsDone);
+
+      const goalValues = [
+        ['wp-goal-points', String(workPlanState.pointsGoal)],
+        ['wp-goal-hours', formatHoursGoalDisplay(workPlanState.hoursGoalMin)],
+        ['wp-goal-tellall', String(workPlanState.tellAllGoal)],
+        ['wp-goal-friends', String(workPlanState.friendsGoal)],
+        ['wp-goal-reviews', String(workPlanState.reviewsGoal)],
+      ];
+      goalValues.forEach(([inputId, val]) => {
+        const inputEl = document.getElementById(inputId);
+        if (!inputEl) return;
+        if (document.activeElement !== inputEl) {
+          inputEl.value = val;
+        }
+        syncInlineGoalWidth(inputEl);
+      });
+
+      const slotTag = document.getElementById('work-plan-slot-tag');
+      if (slotTag) slotTag.textContent = workPlanState.selectedSlot;
+      document.querySelectorAll('[data-wp-slot]').forEach((item) => {
+        item.classList.toggle('is-active', item.dataset.wpSlot === workPlanState.selectedSlot);
+      });
+
+      syncWorkPlanControls();
+    }
+
+    function formatHoursGoalDisplay(totalMin) {
+      const safe = Math.max(1, Math.round(Number(totalMin) || 0));
+      const h = Math.floor(safe / 60);
+      const m = safe % 60;
+      return `${h}:${String(m).padStart(2, '0')}`;
+    }
+
+    function formatHoursGoalReport(totalMin) {
+      const safe = Math.max(1, Math.round(Number(totalMin) || 0));
+      if (safe % 60 === 0) return String(safe / 60);
+      return formatHoursGoalDisplay(safe);
+    }
+
+    function sanitizeHoursGoalInput(raw) {
+      const cleaned = String(raw || '').replace(/[^0-9:]/g, '');
+      const colonIdx = cleaned.indexOf(':');
+      if (colonIdx === -1) return cleaned.slice(0, 4);
+      const hPart = cleaned.slice(0, colonIdx).replace(/:/g, '').slice(0, 4);
+      const mPart = cleaned.slice(colonIdx + 1).replace(/:/g, '').slice(0, 2);
+      return `${hPart}:${mPart}`;
+    }
+
+    function parseInlineHoursGoalInput(id, fallbackMin) {
+      const el = document.getElementById(id);
+      if (!el) return fallbackMin;
+      const cleaned = sanitizeHoursGoalInput(el.value);
+      if (!cleaned) return fallbackMin;
+      if (cleaned.includes(':')) {
+        const [hStr, mStr] = cleaned.split(':');
+        const h = hStr ? Number(hStr) : 0;
+        const m = mStr ? Math.min(59, Number(mStr)) : 0;
+        if (!Number.isFinite(h) || !Number.isFinite(m)) return fallbackMin;
+        const total = Math.round(h * 60 + m);
+        if (total <= 0) return fallbackMin;
+        return Math.min(599999, Math.max(1, total));
+      }
+      return normalizeInt(cleaned, Math.round(fallbackMin / 60), 1, 9999) * 60;
+    }
+
+    function parseInlineGoalInput(id, fallback, minVal, maxVal) {
+      const el = document.getElementById(id);
+      if (!el) return fallback;
+      const digits = String(el.value || '').replace(/\D+/g, '');
+      if (!digits) return fallback;
+      return normalizeInt(digits, fallback, minVal, maxVal);
+    }
+
+    function syncInlineGoalWidth(input) {
+      if (!input) return;
+      const val = String(input.value || '');
+      const colons = (val.match(/:/g) || []).length;
+      const widthCh = Math.max(1, (val.length - colons) + colons * 0.45);
+      input.style.width = `${widthCh}ch`;
+    }
+
+    function restoreSingleWorkPlanGoal(input) {
+      if (!input) return;
+      if (input.id === 'wp-goal-points') input.value = String(workPlanState.pointsGoal);
+      else if (input.id === 'wp-goal-hours') input.value = formatHoursGoalDisplay(workPlanState.hoursGoalMin);
+      else if (input.id === 'wp-goal-tellall') input.value = String(workPlanState.tellAllGoal);
+      else if (input.id === 'wp-goal-friends') input.value = String(workPlanState.friendsGoal);
+      else if (input.id === 'wp-goal-reviews') input.value = String(workPlanState.reviewsGoal);
+      syncInlineGoalWidth(input);
+    }
+
+    function commitSingleWorkPlanGoal(input) {
+      if (!input) return;
+      if (input.id === 'wp-goal-points') {
+        workPlanState.pointsGoal = parseInlineGoalInput('wp-goal-points', workPlanState.pointsGoal, 1, 99999);
+      } else if (input.id === 'wp-goal-hours') {
+        workPlanState.hoursGoalMin = parseInlineHoursGoalInput('wp-goal-hours', workPlanState.hoursGoalMin);
+        workPlanState.hoursGoal = Math.round(workPlanState.hoursGoalMin / 60);
+      } else if (input.id === 'wp-goal-tellall') {
+        workPlanState.tellAllGoal = parseInlineGoalInput('wp-goal-tellall', workPlanState.tellAllGoal, 0, 999);
+      } else if (input.id === 'wp-goal-friends') {
+        workPlanState.friendsGoal = parseInlineGoalInput('wp-goal-friends', workPlanState.friendsGoal, 0, 999);
+      } else if (input.id === 'wp-goal-reviews') {
+        workPlanState.reviewsGoal = parseInlineGoalInput('wp-goal-reviews', workPlanState.reviewsGoal, 0, 999);
+      }
+      restoreSingleWorkPlanGoal(input);
+      saveWorkPlanState();
+      renderWorkPlan();
+    }
+
+    let wpRadialOpen = false;
+    let wpRadialDragActive = false;
+    let wpRadialWasOpenOnDown = false;
+    let wpRadialCenter = { x: 0, y: 0 };
+    let wpRadialHoverSlot = null;
+    let wpRadialHideTimer = 0;
+
+    function buildRadialSectorPath(rInner, rOuter, startDeg, endDeg) {
+      const rad = (deg) => (deg * Math.PI) / 180;
+      const x1 = Math.cos(rad(startDeg)) * rOuter;
+      const y1 = Math.sin(rad(startDeg)) * rOuter;
+      const x2 = Math.cos(rad(endDeg)) * rOuter;
+      const y2 = Math.sin(rad(endDeg)) * rOuter;
+      const x3 = Math.cos(rad(endDeg)) * rInner;
+      const y3 = Math.sin(rad(endDeg)) * rInner;
+      const x4 = Math.cos(rad(startDeg)) * rInner;
+      const y4 = Math.sin(rad(startDeg)) * rInner;
+      const largeArc = endDeg - startDeg > 180 ? 1 : 0;
+      return `M ${x1.toFixed(2)} ${y1.toFixed(2)} A ${rOuter} ${rOuter} 0 ${largeArc} 1 ${x2.toFixed(2)} ${y2.toFixed(2)} L ${x3.toFixed(2)} ${y3.toFixed(2)} A ${rInner} ${rInner} 0 ${largeArc} 0 ${x4.toFixed(2)} ${y4.toFixed(2)} Z`;
+    }
+
+    function buildWorkPlanRadialSvg() {
+      const svg = document.getElementById('work-plan-radial-svg');
+      if (!svg || svg.dataset.built === '1') return;
+      svg.dataset.built = '1';
+      const ns = 'http://www.w3.org/2000/svg';
+      const sectors = [
+        { slot: '14:00', startDeg: -88, endDeg: -32, centerDeg: -60 },
+        { slot: '17:00', startDeg: -28, endDeg: 28, centerDeg: 0 },
+        { slot: '20:00', startDeg: 32, endDeg: 88, centerDeg: 60 },
+      ];
+      sectors.forEach(({ slot, startDeg, endDeg, centerDeg }) => {
+        const g = document.createElementNS(ns, 'g');
+        g.setAttribute('class', 'wp-radial-slice');
+        g.setAttribute('data-wp-slot', slot);
+        g.setAttribute('role', 'menuitem');
+        g.setAttribute('tabindex', '0');
+        g.setAttribute('aria-label', `Отчёт на ${slot}`);
+        const path = document.createElementNS(ns, 'path');
+        path.setAttribute('d', buildRadialSectorPath(20, 58, startDeg, endDeg));
+        const labelR = 40;
+        const rad = (centerDeg * Math.PI) / 180;
+        const text = document.createElementNS(ns, 'text');
+        text.setAttribute('x', (Math.cos(rad) * labelR).toFixed(2));
+        text.setAttribute('y', (Math.sin(rad) * labelR).toFixed(2));
+        text.setAttribute('dominant-baseline', 'central');
+        text.setAttribute('text-anchor', 'middle');
+        text.textContent = slot;
+        g.append(path, text);
+        g.addEventListener('click', (event) => {
+          event.stopPropagation();
+          copyWorkPlanReport(slot);
+        });
+        g.addEventListener('keydown', (event) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            copyWorkPlanReport(slot);
+          }
+        });
+        svg.appendChild(g);
+      });
+      const hub = document.createElementNS(ns, 'circle');
+      hub.setAttribute('cx', '0');
+      hub.setAttribute('cy', '0');
+      hub.setAttribute('r', '13');
+      hub.setAttribute('class', 'wp-radial-hub');
+      hub.addEventListener('click', (event) => {
+        event.stopPropagation();
+        closeWorkPlanSlotMenu();
+      });
+      const mark1 = document.createElementNS(ns, 'path');
+      mark1.setAttribute('d', 'M -3 -3 L 3 3');
+      mark1.setAttribute('class', 'wp-radial-hub-mark');
+      const mark2 = document.createElementNS(ns, 'path');
+      mark2.setAttribute('d', 'M 3 -3 L -3 3');
+      mark2.setAttribute('class', 'wp-radial-hub-mark');
+      svg.append(hub, mark1, mark2);
+    }
+
+    function setRadialHoverSlot(slot) {
+      wpRadialHoverSlot = slot;
+      document.querySelectorAll('#work-plan-radial [data-wp-slot]').forEach((el) => {
+        el.classList.toggle('is-hovered', el.dataset.wpSlot === slot);
+      });
+    }
+
+    function slotFromRadialPointer(clientX, clientY) {
+      const dx = clientX - wpRadialCenter.x;
+      const dy = clientY - wpRadialCenter.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist < 15 || dist > 78 || dx < -10) return null;
+      const deg = (Math.atan2(dy, dx) * 180) / Math.PI;
+      if (deg < -30) return '14:00';
+      if (deg < 30) return '17:00';
+      return '20:00';
+    }
+
+    function openWorkPlanRadial(anchorEl) {
+      const radial = document.getElementById('work-plan-radial');
+      const btn = document.getElementById('work-plan-slot-toggle');
+      if (!radial || !anchorEl) return;
+      buildWorkPlanRadialSvg();
+      if (wpRadialHideTimer) {
+        window.clearTimeout(wpRadialHideTimer);
+        wpRadialHideTimer = 0;
+      }
+      const rect = anchorEl.getBoundingClientRect();
+      const cx = Math.min(Math.max(rect.left + rect.width / 2, 20), window.innerWidth - 66);
+      const cy = Math.min(Math.max(rect.top + rect.height / 2, 66), window.innerHeight - 66);
+      wpRadialCenter = { x: cx, y: cy };
+      radial.style.left = `${cx}px`;
+      radial.style.top = `${cy}px`;
+      document.querySelectorAll('#work-plan-radial [data-wp-slot]').forEach((el) => {
+        el.classList.toggle('is-active', el.dataset.wpSlot === workPlanState.selectedSlot);
+      });
+      setRadialHoverSlot(null);
+      radial.hidden = false;
+      requestAnimationFrame(() => {
+        if (wpRadialOpen) radial.classList.add('is-open');
+      });
+      wpRadialOpen = true;
+      if (btn) btn.setAttribute('aria-expanded', 'true');
+    }
+
+    function closeWorkPlanSlotMenu() {
+      const radial = document.getElementById('work-plan-radial');
+      const btn = document.getElementById('work-plan-slot-toggle');
+      wpRadialOpen = false;
+      wpRadialDragActive = false;
+      setRadialHoverSlot(null);
+      if (btn) btn.setAttribute('aria-expanded', 'false');
+      if (!radial) return;
+      radial.classList.remove('is-open');
+      if (wpRadialHideTimer) window.clearTimeout(wpRadialHideTimer);
+      wpRadialHideTimer = window.setTimeout(() => {
+        wpRadialHideTimer = 0;
+        if (!wpRadialOpen) radial.hidden = true;
+      }, 150);
+    }
+
+    function buildWorkPlanScheduledReport(slot) {
+      const roles = (workPlanState.reportRoleIds && workPlanState.reportRoleIds.length
+        ? workPlanState.reportRoleIds
+        : WORK_PLAN_DEFAULT_ROLES)
+        .map((id) => `<@&${id}>`)
+        .join(' ');
+      const ptsDone = Math.max(0, Number(workPlanState.pointsDone) || 0);
+      const ptsPct = calcWorkPlanPercent(ptsDone, workPlanState.pointsGoal);
+      const hrsSec = Math.max(0, Number(workPlanState.hoursSec) || 0);
+      const hrsText = formatWorkPlanHours(hrsSec);
+      const hrsPct = calcWorkPlanPercent(hrsSec / 60, workPlanState.hoursGoalMin);
+      const hrsGoalReport = formatHoursGoalReport(workPlanState.hoursGoalMin);
+      return [
+        `||${roles} ||`,
+        `\`\`\`Плановый отчет на ${slot}\`\`\``,
+        '',
+        '```md',
+        '# Главные цели.',
+        `- Баллы: ${workPlanState.pointsGoal} / ${ptsDone} (${ptsPct}%)`,
+        `- Часы: ${hrsGoalReport} / ${hrsText} (${hrsPct}%)`,
+        '',
+        '# Доп цели.',
+        `- Телл-алл: ${workPlanState.tellAllGoal} / ${workPlanState.tellAllDone}`,
+        `- Приведи друга: ${workPlanState.friendsGoal} / ${workPlanState.friendsDone}`,
+        `- Отзывы: ${workPlanState.reviewsGoal} / ${workPlanState.reviewsDone}`,
+        '```',
+      ].join('\n');
+    }
+
+    function buildWorkPlanClosingReport() {
+      const ptsDone = Math.max(0, Number(workPlanState.pointsDone) || 0);
+      const ptsPct = calcWorkPlanPercent(ptsDone, workPlanState.pointsGoal);
+      const hrsSec = Math.max(0, Number(workPlanState.hoursSec) || 0);
+      const hrsText = formatWorkPlanHours(hrsSec);
+      const hrsPct = calcWorkPlanPercent(hrsSec / 60, workPlanState.hoursGoalMin);
+      const hrsGoalReport = formatHoursGoalReport(workPlanState.hoursGoalMin);
+      return [
+        '```',
+        'Закрытие смены',
+        '```',
+        '```md',
+        '# Главные цели.',
+        `- Баллы: ${workPlanState.pointsGoal} / ${ptsDone} (${ptsPct}%)`,
+        `- Часы: ${hrsGoalReport} / ${hrsText} (${hrsPct}%)`,
+        '',
+        '# Доп цели.',
+        `- Телл-алл: ${workPlanState.tellAllGoal} / ${workPlanState.tellAllDone}`,
+        `- Приведи друга: ${workPlanState.friendsGoal} / ${workPlanState.friendsDone}`,
+        `- Отзывы: ${workPlanState.reviewsGoal} / ${workPlanState.reviewsDone}`,
+        '```',
+      ].join('\n');
+    }
+
+    function flashWorkPlanCopyButton(labelText) {
+      if (workPlanFeedbackTimer) {
+        window.clearTimeout(workPlanFeedbackTimer);
+        workPlanFeedbackTimer = 0;
+      }
+      const labelEl = document.getElementById('work-plan-copy-label');
+      const tagEl = document.getElementById('work-plan-slot-tag');
+      if (labelEl) labelEl.textContent = labelText;
+      if (tagEl) tagEl.hidden = true;
+      workPlanFeedbackTimer = window.setTimeout(() => {
+        workPlanFeedbackTimer = 0;
+        if (labelEl) labelEl.textContent = 'Скопировать отчёт';
+        if (tagEl) tagEl.hidden = false;
+      }, 1800);
+    }
+
+    function flashWorkPlanCloseButton(labelText) {
+      if (workPlanCloseFeedbackTimer) {
+        window.clearTimeout(workPlanCloseFeedbackTimer);
+        workPlanCloseFeedbackTimer = 0;
+      }
+      const btn = document.getElementById('work-plan-close-shift');
+      if (btn) btn.textContent = labelText;
+      workPlanCloseFeedbackTimer = window.setTimeout(() => {
+        workPlanCloseFeedbackTimer = 0;
+        if (btn) btn.textContent = 'Закрыть смену';
+      }, 1800);
+    }
+
+    async function refreshWorkPlanData() {
+      if (automationRunning || copyInFlight || undoModalBusy) return false;
+      automationRunning = true;
+      resetAutomationControlState();
+      const runButton = document.getElementById('rating-run');
+      const syncButton = document.getElementById('rating-sync');
+      const fetchButton = document.getElementById('rating-fetch');
+      clearCopyFeedback();
+      runButton.disabled = true;
+      syncButton.disabled = true;
+      fetchButton.disabled = true;
+      syncDayTopControls();
+      document.getElementById('automation-state').textContent = 'Чтение';
+      const run = createAutomationRun('Обновление плана работы');
+      activeAutomationRun = run;
+      let activeStep = null;
+      let ok = false;
+      try {
+        const googleStatus = await window.utool.api.google_status();
+        await checkAutomationControl();
+        renderRatingStatus(googleStatus);
+        runButton.disabled = true;
+        syncButton.disabled = true;
+        if (!googleStatus?.connected) {
+          throw new Error('Сначала нажмите «Войти» и подключите Google-аккаунт с доступом к таблице.');
+        }
+        if (!googleStatus.hasAccess) {
+          throw new Error(googleStatus.message || 'Нет доступа к таблице.');
+        }
+        activeStep = run.addStep('Состав', 'roster');
+        run.setLive('Загружаю состав…');
+        const localPeople = currentRatingPeople.filter((person) => String(person.steamId || '').trim());
+        let people = localPeople;
+        if (!people.length) {
+          const result = await window.utool.api.rating_read();
+          people = (Array.isArray(result?.people) ? result.people : []).filter((p) => String(p.steamId || '').trim());
+          if (!people.length) throw new Error('В таблице не найдено ни одного SteamID.');
+          activeStep.log(`Состав загружен: ${people.length} чел.`);
+        } else {
+          activeStep.log(`Использую состав: ${people.length} чел.`);
+        }
+        activeStep.finish('done', `${people.length} чел.`);
+        await checkAutomationControl();
+
+        activeStep = run.addStep('Опрос игры (!info)', 'poll');
+        run.setLive('Проверка перехвата консоли…');
+        activeStep.log('Проверяю перехват серверной консоли…');
+        const captureState = await waitForConsoleCapture();
+        if (!captureState?.ready) throw new Error('Перехват серверной консоли не активировался за 10 секунд. Перезапустите Garry’s Mod после обновления UTool.');
+        await window.utool.api.clear_automation_output();
+        document.getElementById('automation-state').textContent = 'Опрос';
+        for (let index = 0; index < people.length; index += 1) {
+          await checkAutomationControl();
+          const person = people[index];
+          const label = person.nickname || person.steamId;
+          run.setLive(`Опрос ${index + 1}/${people.length} · !info ${label}`);
+          activeStep.setMeta(`${index + 1}/${people.length}`);
+          activeStep.log(`!info ${label}`);
+          const commandResult = await window.utool.api.send_command(`ba info ${person.steamId}`);
+          if (!commandResult?.ok) {
+            activeStep.log(`${label}: ${commandResult?.message || 'команда не отправлена'}`, 'warn');
+          }
+          if (index < people.length - 1) await waitWithControl(650);
+        }
+        run.setLive('Разбираю ответы консоли…');
+        activeStep.log('Команды отправлены. Разбираю ответы консоли…');
+        document.getElementById('automation-state').textContent = 'Обработка';
+        let results = await collectGameResults(people);
+        if (!results.length) throw new Error('Консоль не вернула ни одного полного ответа ba info.');
+        let receivedIds = new Set(results.map((item) => String(item.steamId).toUpperCase()));
+        let missing = people.filter((p) => !receivedIds.has(String(p.steamId).toUpperCase()));
+        if (missing.length) {
+          run.setLive(`Повторный опрос (${missing.length})…`);
+          activeStep.log(`Повторяю запрос для: ${missing.map((p) => p.nickname || p.steamId).join(', ')}`);
+          for (const person of missing) {
+            await checkAutomationControl();
+            await window.utool.api.send_command(`ba info ${person.steamId}`);
+            await waitWithControl(650);
+          }
+          results = await collectGameResults(people, 30);
+          receivedIds = new Set(results.map((item) => String(item.steamId).toUpperCase()));
+          missing = people.filter((p) => !receivedIds.has(String(p.steamId).toUpperCase()));
+        }
+        if (missing.length) {
+          activeStep.log(`Не ответили: ${missing.map((p) => p.nickname || p.steamId).join(', ')}`, 'warn');
+        }
+        cachedGameResults = results.map((item) => ({ ...item }));
+        lastGameInfoAt = Date.now();
+        activeStep.log(`Распознано ответов: ${results.length}/${people.length}`);
+        activeStep.finish(missing.length ? 'warn' : 'done', `${results.length}/${people.length}`);
+
+        await checkAutomationControl();
+        activeStep = run.addStep('Расчёт плана', 'calc');
+        run.setLive('Считаю баллы и часы…');
+        const calcRes = await window.utool.api.work_plan_calculate(JSON.stringify(results));
+        applyWorkPlanSnapshot(calcRes);
+        const ptsPct = calcWorkPlanPercent(workPlanState.pointsDone, workPlanState.pointsGoal);
+        const hrsText = formatWorkPlanHours(workPlanState.hoursSec);
+        const hrsPct = calcWorkPlanPercent((workPlanState.hoursSec || 0) / 60, workPlanState.hoursGoalMin);
+        const hrsGoalDisp = formatHoursGoalDisplay(workPlanState.hoursGoalMin);
+        const baseLabel = calcRes?.baseline === 'yesterday' ? 'от «Вчера»' : 'от «Сегодня»';
+        activeStep.log(`Баллы: ${workPlanState.pointsDone} / ${workPlanState.pointsGoal} (${ptsPct}%), Часы: ${hrsText} / ${hrsGoalDisp} (${hrsPct}%), база ${baseLabel}.`);
+        activeStep.finish(missing.length ? 'warn' : 'done', `${workPlanState.pointsDone} б. · ${hrsText}`);
+        run.finish(missing.length ? 'warn' : 'done', `${workPlanState.pointsDone} б. · ${hrsText}`);
+        document.getElementById('automation-state').textContent = 'Завершено';
+        ok = true;
+      } catch (error) {
+        if (error instanceof AutomationStoppedError) {
+          if (activeStep) {
+            activeStep.log('Остановлено пользователем.', 'warn');
+            activeStep.finish('warn', 'остановлено');
+          }
+          run.finish('warn', 'остановлено');
+          document.getElementById('automation-state').textContent = 'Остановлено';
+        } else {
+          const message = error instanceof Error ? error.message : String(error);
+          if (activeStep) {
+            activeStep.log(message, 'error');
+            activeStep.finish('error', 'ошибка');
+          }
+          run.finish('error', 'ошибка');
+          document.getElementById('automation-state').textContent = 'Ошибка';
+          appendAutomationLog(`План работы: ${message}`, 'warn');
+        }
+      } finally {
+        activeAutomationRun = null;
+        automationRunning = false;
+        resetAutomationControlState();
+        runButton.disabled = false;
+        syncButton.disabled = false;
+        fetchButton.disabled = !googleConnected;
+        document.getElementById('rating-undo').disabled = !googleConnected || !ratingUndoAvailable;
+        syncDayTopControls();
+      }
+      return ok;
+    }
+
+    async function copyWorkPlanReport(slot) {
+      if (automationRunning || copyInFlight || undoModalBusy || workPlanCopyBusy) return;
+      const chosenSlot = WORK_PLAN_SLOTS.includes(slot) ? slot : workPlanState.selectedSlot;
+      workPlanState.selectedSlot = chosenSlot;
+      saveWorkPlanState();
+      renderWorkPlan();
+      closeWorkPlanSlotMenu();
+
+      if (!workPlanState.hasSnapshot) {
+        if (googleConnected) {
+          const refreshed = await refreshWorkPlanData();
+          if (!refreshed || !workPlanState.hasSnapshot) return;
+        } else {
+          appendAutomationLog('Сначала нажмите «Обновить данные», чтобы посчитать баллы и часы.', 'warn');
+          return;
+        }
+      }
+
+      workPlanCopyBusy = true;
+      syncWorkPlanControls();
+      try {
+        const text = buildWorkPlanScheduledReport(chosenSlot);
+        await window.utool.api.copy_plain_text(text);
+        flashWorkPlanCopyButton(`Скопировано ${chosenSlot}`);
+        appendAutomationLog(`Плановый отчёт на ${chosenSlot} скопирован.`, 'done');
+      } catch (error) {
+        appendAutomationLog(`Не удалось скопировать отчёт: ${error.message || error}`, 'warn');
+      } finally {
+        workPlanCopyBusy = false;
+        syncWorkPlanControls();
+      }
+    }
+
+    async function handleCloseShift() {
+      if (automationRunning || copyInFlight || undoModalBusy || workPlanCopyBusy) return;
+      closeWorkPlanSlotMenu();
+      const stale = !workPlanState.hasSnapshot || (Date.now() - (workPlanState.updatedAt || 0) >= WORK_PLAN_STALE_MS);
+      if (stale) {
+        if (googleConnected) {
+          const refreshed = await refreshWorkPlanData();
+          if (!refreshed || !workPlanState.hasSnapshot) return;
+        } else if (!workPlanState.hasSnapshot) {
+          appendAutomationLog('Сначала войдите в Google и нажмите «Обновить данные».', 'warn');
+          return;
+        }
+      }
+
+      workPlanCopyBusy = true;
+      syncWorkPlanControls();
+      try {
+        const text = buildWorkPlanClosingReport();
+        await window.utool.api.copy_plain_text(text);
+        flashWorkPlanCloseButton('Закрытие скопировано');
+        appendAutomationLog('Отчёт «Закрытие смены» скопирован.', 'done');
+      } catch (error) {
+        appendAutomationLog(`Не удалось скопировать закрытие смены: ${error.message || error}`, 'warn');
+      } finally {
+        workPlanCopyBusy = false;
+        syncWorkPlanControls();
+      }
+    }
+
+    function initWorkPlan() {
+      ensureWorkPlanDate(selectedReportDateIso);
+      buildWorkPlanRadialSvg();
+      renderWorkPlan();
+
+      const toggleExpanded = () => {
+        workPlanState.expanded = !workPlanState.expanded;
+        saveWorkPlanState();
+        renderWorkPlan();
+      };
+      document.getElementById('work-plan-toggle').addEventListener('click', toggleExpanded);
+      document.getElementById('work-plan-chevron-btn').addEventListener('click', toggleExpanded);
+      document.querySelectorAll('.wp-inline-input').forEach((input) => {
+        input.addEventListener('input', () => {
+          const next = input.id === 'wp-goal-hours'
+            ? sanitizeHoursGoalInput(input.value)
+            : input.value.replace(/\D+/g, '');
+          if (input.value !== next) input.value = next;
+          syncInlineGoalWidth(input);
+        });
+        input.addEventListener('keydown', (event) => {
+          if (event.key === 'Enter') {
+            event.preventDefault();
+            input.blur();
+          } else if (event.key === 'Escape') {
+            event.stopPropagation();
+            input.dataset.wpEsc = '1';
+            restoreSingleWorkPlanGoal(input);
+            input.blur();
+          }
+        });
+        input.addEventListener('blur', () => {
+          if (input.dataset.wpEsc === '1') {
+            delete input.dataset.wpEsc;
+            return;
+          }
+          commitSingleWorkPlanGoal(input);
+        });
+      });
+      document.querySelectorAll('#work-plan .work-plan-metric-val, #work-plan .work-plan-extra-count').forEach((container) => {
+        container.addEventListener('pointerdown', (event) => {
+          const input = container.querySelector('.wp-inline-input');
+          if (!input || input.disabled || event.target === input) return;
+          event.preventDefault();
+          input.focus();
+          const len = input.value.length;
+          input.setSelectionRange(len, len);
+        });
+      });
+      document.querySelectorAll('[data-wp-step]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const key = btn.dataset.wpStep;
+          const delta = Number(btn.dataset.wpDelta) || 0;
+          if (!['tellAllDone', 'friendsDone', 'reviewsDone'].includes(key)) return;
+          workPlanState[key] = normalizeInt((Number(workPlanState[key]) || 0) + delta, 0, 0, 999);
+          saveWorkPlanState();
+          renderWorkPlan();
+        });
+      });
+      document.getElementById('work-plan-refresh').addEventListener('click', () => {
+        refreshWorkPlanData();
+      });
+      document.getElementById('work-plan-copy').addEventListener('click', () => {
+        copyWorkPlanReport(workPlanState.selectedSlot);
+      });
+      const slotToggleBtn = document.getElementById('work-plan-slot-toggle');
+      slotToggleBtn.addEventListener('pointerdown', (event) => {
+        if (event.button !== 0 || slotToggleBtn.disabled) return;
+        event.stopPropagation();
+        wpRadialWasOpenOnDown = wpRadialOpen;
+        if (!wpRadialOpen) {
+          openWorkPlanRadial(slotToggleBtn);
+          wpRadialDragActive = true;
+        }
+      });
+      slotToggleBtn.addEventListener('click', (event) => {
+        event.stopPropagation();
+        if (event.detail === 0) {
+          if (wpRadialOpen) closeWorkPlanSlotMenu();
+          else openWorkPlanRadial(slotToggleBtn);
+          return;
+        }
+        if (wpRadialWasOpenOnDown) {
+          wpRadialWasOpenOnDown = false;
+          closeWorkPlanSlotMenu();
+        }
+      });
+      document.addEventListener('pointermove', (event) => {
+        if (!wpRadialOpen) return;
+        const slot = slotFromRadialPointer(event.clientX, event.clientY);
+        setRadialHoverSlot(slot);
+      });
+      document.addEventListener('pointerup', (event) => {
+        if (!wpRadialDragActive) return;
+        wpRadialDragActive = false;
+        const slot = slotFromRadialPointer(event.clientX, event.clientY);
+        if (slot) {
+          copyWorkPlanReport(slot);
+        }
+      });
+      document.getElementById('work-plan-close-shift').addEventListener('click', handleCloseShift);
+      document.addEventListener('click', (event) => {
+        if (!wpRadialOpen) return;
+        if (!event.target.closest('#work-plan-radial') && !event.target.closest('#work-plan-slot-toggle')) {
+          closeWorkPlanSlotMenu();
+        }
+      });
+      document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && wpRadialOpen) {
+          closeWorkPlanSlotMenu();
+        }
+      });
+      window.addEventListener('resize', () => {
+        if (wpRadialOpen) closeWorkPlanSlotMenu();
+      });
+      window.addEventListener('blur', () => {
+        if (wpRadialOpen) closeWorkPlanSlotMenu();
+      });
+    }
+
     let bootstrapStarted = false;
 
     async function bootstrap() {
@@ -6814,6 +9267,18 @@
       document.getElementById('rating-run').addEventListener('click', () => runAutomation('run'));
       document.getElementById('rating-sync').addEventListener('click', () => runAutomation('sync'));
       document.getElementById('day-top-copy').addEventListener('click', copyDayReport);
+      document.getElementById('day-top-date-prev').addEventListener('click', () => shiftReportDate(-1));
+      document.getElementById('day-top-date-next').addEventListener('click', () => shiftReportDate(1));
+      initWorkPlan();
+      document.getElementById('day-top-datebar').addEventListener('keydown', (event) => {
+        if (event.key === 'ArrowLeft') {
+          event.preventDefault();
+          shiftReportDate(-1);
+        } else if (event.key === 'ArrowRight') {
+          event.preventDefault();
+          shiftReportDate(1);
+        }
+      });
       document.getElementById('rating-undo').addEventListener('click', openUndoHistory);
       document.getElementById('rating-undo-cancel').addEventListener('click', closeUndoHistory);
       document.getElementById('rating-undo-close-x').addEventListener('click', closeUndoHistory);
@@ -6936,6 +9401,8 @@
           document.getElementById('rating-open-roster').focus();
         }
       });
+      document.getElementById('automation-pause').addEventListener('click', toggleAutomationPause);
+      document.getElementById('automation-stop').addEventListener('click', stopAutomationRun);
       document.getElementById('automation-clear').addEventListener('click', clearAutomationConsole);
       document.getElementById('automation-clear').addEventListener('mouseenter', scheduleAutomationClearTooltip);
       document.getElementById('automation-clear').addEventListener('mouseleave', hideAutomationClearTooltip);
@@ -7008,12 +9475,14 @@
       window.utool.api.table_config_get().then((loadedConfig) => {
         if (loadedConfig && typeof loadedConfig === 'object') {
           tableVisualConfig = {
+            ...loadedConfig,
             spreadsheetId: loadedConfig.spreadsheetId || '',
             sheets: loadedConfig.sheets && typeof loadedConfig.sheets === 'object' ? loadedConfig.sheets : {}
           };
         }
         checkConfigUpdate(false).catch(() => {});
       }).catch(() => {});
+      refreshDefaultReportDate(true).catch(() => {});
       refreshRatingAuthState().then(() => {
         if (googleConnected) {
           fetchTableData(false).catch(() => {});

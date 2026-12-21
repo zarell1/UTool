@@ -1,7 +1,18 @@
 {
-  "configVersion": "2026.12.19-1242",
-  "updatedAt": "2026-12-19T12:42:29Z",
+  "configVersion": "2026.12.22-0255",
+  "updatedAt": "2026-12-22T02:55:00Z",
   "spreadsheetId": "",
+  "dayReport": {
+    "curatorRoleId": "1273038671997698122",
+    "rewardMinPoints": 100,
+    "discordIdsSheet": "_discord_ids"
+  },
+  "workPlan": {
+    "reportRoleIds": [
+      "1545372310289121290",
+      "1273038671985250361"
+    ]
+  },
   "sheets": {
     "График Онлайна": {
       "sources": [],

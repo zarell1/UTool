@@ -550,10 +550,36 @@ async fn invoke_api_async(
         "rating_undo_delete" => svc.google.delete_undo_action(&arg_str(args, 0), &arg_str(args, 1)),
         "rating_apply_results" => svc.google.apply_automation_results(&arg_str(args, 0)).await,
         "rating_sync_results" => svc.google.apply_discipline_results(&arg_str(args, 0)).await,
-        "finalize_day_report" => svc.google.finalize_day_report(&arg_str(args, 0)).await,
+        "day_report_default_date" => Ok(svc.google.get_default_report_date()),
+        "finalize_day_report" => {
+            let date_arg = arg_str(args, 1);
+            let date_opt = if date_arg.trim().is_empty() { None } else { Some(date_arg.as_str()) };
+            svc.google.finalize_day_report(&arg_str(args, 0), date_opt).await
+        }
         "copy_day_report" => {
-            let report = svc.google.get_daily_report_for_copy()?;
-            win32::set_clipboard_text(&report)?;
+            let date_arg = arg_str(args, 0);
+            let date_opt = if date_arg.trim().is_empty() { None } else { Some(date_arg.as_str()) };
+            let prepared = svc.google.prepare_daily_report_for_copy(date_opt).await?;
+            let text = prepared
+                .get("text")
+                .and_then(|v| v.as_str())
+                .ok_or_else(|| "Не удалось сформировать текст итогов.".to_string())?;
+            win32::set_clipboard_text(text)?;
+            Ok(json!({
+                "ok": true,
+                "date": prepared.get("date").cloned().unwrap_or(Value::Null),
+                "dateIso": prepared.get("dateIso").cloned().unwrap_or(Value::Null),
+                "warnings": prepared.get("warnings").cloned().unwrap_or_else(|| json!([])),
+                "degraded": prepared.get("degraded").and_then(|v| v.as_bool()).unwrap_or(false),
+            }))
+        }
+        "work_plan_calculate" => svc.google.calculate_work_plan(&arg_str(args, 0)).await,
+        "copy_plain_text" => {
+            let text = arg_str(args, 0);
+            if text.trim().is_empty() {
+                return Err("Пустой текст для копирования.".to_string());
+            }
+            win32::set_clipboard_text(&text)?;
             Ok(json!({ "ok": true }))
         }
         "table_config_get" => Ok(svc.google.get_table_visual_config()),

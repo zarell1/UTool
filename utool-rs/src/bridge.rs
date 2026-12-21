@@ -770,6 +770,8 @@ fn parse_game_info_text(
         nickname: String,
         steam_id: String,
         rank: String,
+        table_rank: String,
+        section: String,
         restart_points: i64,
         total_points: i64,
         hours: String,
@@ -809,6 +811,18 @@ fn parse_game_info_text(
         let reprimands_opt = re_reprimands.captures(body).and_then(|c| c[1].parse::<i64>().ok());
 
         let row_num = person.get("row").and_then(|v| v.as_i64()).unwrap_or(0);
+        let table_rank = person
+            .get("rank")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        let section = person
+            .get("section")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_string();
         let nickname = person
             .get("nickname")
             .and_then(|v| v.as_str())
@@ -819,6 +833,12 @@ fn parse_game_info_text(
         if let Some(prev) = results.get_mut(&key) {
             if !rank.is_empty() {
                 prev.rank = rank;
+            }
+            if prev.table_rank.is_empty() && !table_rank.is_empty() {
+                prev.table_rank = table_rank;
+            }
+            if prev.section.is_empty() && !section.is_empty() {
+                prev.section = section;
             }
             if let Some(v) = restart_opt {
                 prev.restart_points = v;
@@ -844,6 +864,8 @@ fn parse_game_info_text(
                     nickname,
                     steam_id,
                     rank,
+                    table_rank,
+                    section,
                     restart_points: restart_opt.unwrap_or(0),
                     total_points: total_opt.unwrap_or(0),
                     hours: hours_opt.unwrap_or_default(),
@@ -863,6 +885,8 @@ fn parse_game_info_text(
                     "nickname": item.nickname,
                     "steamId": item.steam_id,
                     "rank": item.rank,
+                    "tableRank": item.table_rank,
+                    "section": item.section,
                     "restartPoints": item.restart_points,
                     "totalPoints": item.total_points,
                     "hours": item.hours,
