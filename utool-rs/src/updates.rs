@@ -23,8 +23,6 @@ const UPDATE_PUBLIC_KEY_B64: &str = "wy2vSctbqocYtWVJvm5GIORnu8GztMXVkf5LWgqwQRI
 
 const PRIMARY_REMOTE_CONFIG_URL: &str =
     "https://raw.githubusercontent.com/zarell1/UTool-Releases/main/table-config.json";
-const FALLBACK_REMOTE_CONFIG_URL: &str =
-    "https://github.com/zarell1/UTool-Releases/releases/latest/download/table-config.json";
 const MAX_REMOTE_CONFIG_BYTES: usize = 512 * 1024;
 const CREATE_NO_WINDOW: u32 = 0x08000000;
 
@@ -938,14 +936,7 @@ impl ConfigUpdateService {
                 return self.try_download_text(trimmed).await.0;
             }
         }
-        let (primary_text, status) = self.try_download_text(PRIMARY_REMOTE_CONFIG_URL).await;
-        if primary_text.is_some() {
-            return primary_text;
-        }
-        if status == Some(StatusCode::NOT_FOUND) {
-            return self.try_download_text(FALLBACK_REMOTE_CONFIG_URL).await.0;
-        }
-        None
+        self.try_download_text(PRIMARY_REMOTE_CONFIG_URL).await.0
     }
 
     async fn try_download_text(&self, base_url: &str) -> (Option<String>, Option<StatusCode>) {

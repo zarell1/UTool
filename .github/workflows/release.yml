@@ -295,17 +295,6 @@ jobs:
           }
           python scripts/sign-manifest.py --manifest release/manifest.json
 
-      - name: Prepare and sign table-config.json
-        shell: pwsh
-        env:
-          SIGNING_PRIVATE_KEY: ${{ secrets.SIGNING_PRIVATE_KEY }}
-        run: |
-          if (-not (Test-Path config/table-config.json)) {
-            throw "config/table-config.json не найден"
-          }
-          Copy-Item config/table-config.json release/table-config.json -Force
-          python scripts/sign-manifest.py --manifest release/table-config.json
-
       - name: Prepare release notes
         shell: pwsh
         env:
@@ -349,8 +338,6 @@ jobs:
             "release/UTool.exe",
             "release/UTool-$v.zip",
             "release/UTool-$v-offline.zip",
-            "release/MicrosoftEdgeWebView2RuntimeInstallerX64.exe",
-            "release/table-config.json",
             "release/manifest.json"
           )
           foreach ($f in $files) {

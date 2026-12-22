@@ -1885,7 +1885,6 @@
     .automation-ctrl svg[hidden] { display: none; }
     .automation-ctrl:hover:not(:disabled) { background: #19191b; color: #f0f0f2; }
     .automation-ctrl.is-paused:not(:disabled) { background: #222228; color: #ffffff; }
-    .automation-ctrl.is-danger:hover:not(:disabled) { background: #19191b; color: #e26767; }
     .automation-ctrl:disabled { opacity: .28; cursor: default; background: transparent; color: #77777c; }
     .automation-ctrl:focus-visible { outline: 2px solid #e0e0e3; outline-offset: 1px; }
 
@@ -4173,7 +4172,7 @@
                 </div>
                 <div class="rating-dashboard">
                   <section class="rating-panel console-chrome">
-                    <header class="rating-panel-head"><div class="console-lights" aria-hidden="true"><i></i><i></i><i></i></div><strong>Автоматизация рейтинга</strong><div class="automation-head-actions"><span id="automation-state" aria-live="polite">Готово</span><button id="automation-pause" class="automation-ctrl" type="button" disabled title="Пауза" aria-label="Пауза" aria-pressed="false"><svg class="auto-ctrl-icon-pause" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4.5" width="4" height="15" rx="1.2"/><rect x="14" y="4.5" width="4" height="15" rx="1.2"/></svg><svg class="auto-ctrl-icon-play" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" hidden><path d="M7.5 4.8a1 1 0 0 1 1.5-.86l11 7.2a1 1 0 0 1 0 1.72l-11 7.2A1 1 0 0 1 7.5 19.2V4.8Z"/></svg></button><button id="automation-stop" class="automation-ctrl is-danger" type="button" disabled title="Остановить" aria-label="Остановить"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.2"/></svg></button><button id="automation-clear" class="automation-clear" type="button" aria-label="Очистить консоль автоматизации"><span class="automation-clear-tooltip">Очистить консоль</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/></svg></button></div></header>
+                    <header class="rating-panel-head"><div class="console-lights" aria-hidden="true"><i></i><i></i><i></i></div><strong>Автоматизация рейтинга</strong><div class="automation-head-actions"><span id="automation-state" aria-live="polite">Готово</span><button id="automation-pause" class="automation-ctrl" type="button" disabled title="Пауза" aria-label="Пауза" aria-pressed="false"><svg class="auto-ctrl-icon-pause" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4.5" width="4" height="15" rx="1.2"/><rect x="14" y="4.5" width="4" height="15" rx="1.2"/></svg><svg class="auto-ctrl-icon-play" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" hidden><path d="M7.5 4.8a1 1 0 0 1 1.5-.86l11 7.2a1 1 0 0 1 0 1.72l-11 7.2A1 1 0 0 1 7.5 19.2V4.8Z"/></svg></button><button id="automation-clear" class="automation-clear" type="button" aria-label="Очистить консоль автоматизации"><span class="automation-clear-tooltip">Очистить консоль</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/></svg></button></div></header>
                     <div id="automation-console" class="automation-console" role="log" aria-live="polite" aria-relevant="additions">
                       <div class="auto-idle-line"><svg class="auto-morph-svg is-done" viewBox="0 0 26 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g class="morph-prompt"><path d="M2.5 4.2 7.2 8 2.5 11.8"/><path d="M9.6 12.2h6"/><circle cx="20.4" cy="5.8" r="1.15" fill="currentColor" stroke="none"/><circle cx="20.4" cy="10.8" r="1.15" fill="currentColor" stroke="none"/></g></svg><span>Система автоматизации готова</span></div>
                     </div>
@@ -6102,22 +6101,18 @@
 
     function syncAutomationControlButtons() {
       const pauseBtn = document.getElementById('automation-pause');
-      const stopBtn = document.getElementById('automation-stop');
       const active = automationRunning && !automationCancelRequested;
       if (pauseBtn) {
         pauseBtn.disabled = !active;
         pauseBtn.classList.toggle('is-paused', active && automationPaused);
         pauseBtn.setAttribute('aria-pressed', String(active && automationPaused));
         const label = automationPaused ? 'Продолжить' : 'Пауза';
-        pauseBtn.title = label;
-        pauseBtn.setAttribute('aria-label', label);
+        pauseBtn.title = label + ' по левому клику. Остановить по правому клику или Shift+Enter';
+        pauseBtn.setAttribute('aria-label', label + '. Остановить по Shift+Enter');
         const pauseIcon = pauseBtn.querySelector('.auto-ctrl-icon-pause');
         const playIcon = pauseBtn.querySelector('.auto-ctrl-icon-play');
-        if (pauseIcon) pauseIcon.hidden = automationPaused;
-        if (playIcon) playIcon.hidden = !automationPaused;
-      }
-      if (stopBtn) {
-        stopBtn.disabled = !active;
+        if (pauseIcon) pauseIcon.toggleAttribute('hidden', automationPaused);
+        if (playIcon) playIcon.toggleAttribute('hidden', !automationPaused);
       }
     }
 
@@ -9401,8 +9396,18 @@
           document.getElementById('rating-open-roster').focus();
         }
       });
-      document.getElementById('automation-pause').addEventListener('click', toggleAutomationPause);
-      document.getElementById('automation-stop').addEventListener('click', stopAutomationRun);
+      const automationControl = document.getElementById('automation-pause');
+      automationControl.addEventListener('click', toggleAutomationPause);
+      automationControl.addEventListener('contextmenu', (event) => {
+        event.preventDefault();
+        if (!automationControl.disabled) stopAutomationRun();
+      });
+      automationControl.addEventListener('keydown', (event) => {
+        if (event.shiftKey && event.key === 'Enter') {
+          event.preventDefault();
+          if (!event.repeat) stopAutomationRun();
+        }
+      });
       document.getElementById('automation-clear').addEventListener('click', clearAutomationConsole);
       document.getElementById('automation-clear').addEventListener('mouseenter', scheduleAutomationClearTooltip);
       document.getElementById('automation-clear').addEventListener('mouseleave', hideAutomationClearTooltip);
