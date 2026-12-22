@@ -27,7 +27,7 @@
     <div class="document-title">
       <div>
         <h1>Политика конфиденциальности</h1>
-        <p class="updated">Последнее обновление: 19 декабря 2026 года</p>
+        <p class="updated">Последнее обновление: 22 декабря 2026 года</p>
       </div>
       <div class="art" aria-hidden="true"><canvas id="ascii"></canvas></div>
     </div>
@@ -49,9 +49,8 @@
 
     <section id="report">
       <h2><span>3</span> Как UTool готовит итоги дня</h2>
-      <p>UTool записывает часы и баллы напрямую через Google Sheets API. Затем программа автоматически отправляет на сервер отчётов UTool по HTTPS краткосрочный токен доступа Google, дату отчёта и результаты по каждому администратору. В них входят номер строки, ник, SteamID, ранг, часы, баллы, варны и предупреждения.</p>
-      <p>Сервер использует токен для чтения рейтинга и обновления недельных счётчиков. Чтобы упомянуть участников в отчёте, он сверяет теги из таблицы со списком участников сервера Discord. Сервис сохраняет привязки SteamID к идентификаторам Discord и исходные теги.</p>
-      <p>Сервер хранит текст отчёта и изменения счётчиков в журнале, чтобы избежать повторного начисления. Токен Google в этот журнал не попадает.</p>
+      <p>UTool записывает данные через Google Sheets API и формирует «Топ дня» на компьютере. Программа не отправляет токен пользователя на сервер отчётов.</p>
+      <p>Каждый час скрипт в GitHub Actions через сервисный аккаунт читает SteamID и теги из таблицы. Бот получает список участников Discord. Скрипт сопоставляет имена и сохраняет SteamID, тег, Discord ID, имя пользователя и время обновления на скрытом листе <code>_discord_ids (bot)</code>.</p>
       <p>UTool не собирает аналитику, не использует данные Google для рекламы и не продаёт их третьим лицам. К использованию данных из Google API применяются требования Google API Services User Data Policy.</p>
       <p>UTool's use and transfer to any other app of information received from Google APIs will adhere to <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
     </section>
@@ -61,7 +60,7 @@
       <ul>
         <li>Нажмите кнопку «Выйти» в разделе автоматизации UTool, чтобы удалить локальную сессию <code>google-session.bin</code>.</li>
         <li>Отозвать разрешение на уровне аккаунта Google можно в разделе <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>.</li>
-        <li>Чтобы удалить локальные файлы, закройте UTool и удалите папку <code>%LocalAppData%\UTool</code>. Журнал отчётов и привязки аккаунтов останутся на сервере.</li>
+        <li>Чтобы удалить локальные файлы, закройте UTool и удалите папку <code>%LocalAppData%\UTool</code>. Данные в Google Таблице сохранятся. Для удаления привязки обратитесь к администратору таблицы.</li>
       </ul>
     </section>
 
