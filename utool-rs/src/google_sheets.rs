@@ -135,7 +135,7 @@ struct SmartRosterEntry {
 
 const DEFAULT_CURATOR_ROLE_ID: &str = "1273038671997698122";
 const DEFAULT_REWARD_MIN_POINTS: i64 = 100;
-const DEFAULT_DISCORD_IDS_SHEET: &str = "_discord_ids";
+const DEFAULT_DISCORD_IDS_SHEET: &str = "_discord_ids (bot)";
 const DEFAULT_WORK_PLAN_ROLE_IDS: [&str; 2] = ["1545372310289121290", "1273038671985250361"];
 const DISCORD_LOOKUP_CACHE_TTL: StdDuration = StdDuration::from_secs(60);
 

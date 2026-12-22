@@ -454,7 +454,7 @@ def main() -> int:
     guild_id = os.environ.get("DISCORD_GUILD_ID", "").strip()
     spreadsheet_id = os.environ.get("UTOOL_SPREADSHEET_ID", "").strip()
     sa_raw = os.environ.get("GOOGLE_SERVICE_ACCOUNT_JSON", "").strip()
-    sheet_title = os.environ.get("DISCORD_IDS_SHEET", "_discord_ids").strip() or "_discord_ids"
+    sheet_title = os.environ.get("DISCORD_IDS_SHEET", "_discord_ids (bot)").strip() or "_discord_ids (bot)"
     role_ids_raw = os.environ.get("DISCORD_ADMIN_ROLE_IDS", "").strip()
     allowed_roles = {r.strip() for r in role_ids_raw.split(",") if r.strip()} if role_ids_raw else None
 
