@@ -183,7 +183,6 @@ struct DayTopBuilt {
 
 struct SheetsMutable {
     tokens: Option<TokenState>,
-    last_rating_fill_date: Option<NaiveDate>,
     last_filled_results: Option<Vec<Value>>,
     discord_lookup_cache: Option<DiscordLookupCache>,
 }
@@ -326,7 +325,6 @@ impl GoogleSheetsService {
             refresh_lock: AsyncMutex::new(()),
             state: StdMutex::new(SheetsMutable {
                 tokens,
-                last_rating_fill_date: None,
                 last_filled_results: None,
                 discord_lookup_cache: None,
             }),
@@ -472,7 +470,6 @@ impl GoogleSheetsService {
     pub fn sign_out(&self) -> Value {
         {
             let mut st = self.state.lock().unwrap();
-            st.last_rating_fill_date = None;
             st.last_filled_results = None;
             st.discord_lookup_cache = None;
             st.tokens = None;
@@ -567,11 +564,9 @@ impl GoogleSheetsService {
     pub async fn apply_automation_results(&self, payload_json: &str) -> Result<Value, String> {
         {
             let mut st = self.state.lock().unwrap();
-            st.last_rating_fill_date = None;
             st.last_filled_results = None;
             st.discord_lookup_cache = None;
         }
-        let report_day = moscow_report_date();
         let payload: Value = serde_json::from_str(payload_json)
             .map_err(|_| "Некорректные результаты автоматизации.".to_string())?;
         let items = payload
@@ -673,7 +668,6 @@ impl GoogleSheetsService {
 
         {
             let mut st = self.state.lock().unwrap();
-            st.last_rating_fill_date = Some(report_day);
             st.last_filled_results = Some(items.clone());
             st.discord_lookup_cache = None;
         }
@@ -884,7 +878,6 @@ impl GoogleSheetsService {
         let is_rating_undo = !rating_updates.is_empty();
         if is_rating_undo {
             let mut st = self.state.lock().unwrap();
-            st.last_rating_fill_date = None;
             st.last_filled_results = None;
             st.discord_lookup_cache = None;
         }
@@ -987,9 +980,6 @@ impl GoogleSheetsService {
         {
             let mut st = self.state.lock().unwrap();
             st.last_filled_results = Some(results.clone());
-            if st.last_rating_fill_date.is_none() {
-                st.last_rating_fill_date = Some(moscow_report_date());
-            }
         }
 
         let settings = self.get_day_report_settings();
@@ -1074,27 +1064,15 @@ impl GoogleSheetsService {
         }
     }
 
-    fn has_filled_rating_today(&self, today: NaiveDate) -> bool {
-        if self.state.lock().unwrap().last_rating_fill_date == Some(today) {
-            return true;
-        }
-        let history = self.load_undo_history();
-        history.iter().any(|action| {
-            let is_common = action.cells.iter().any(|c| is_common_discipline_range(&c.range));
-            !is_common && moscow_report_date_from(action.created_at) == today
-        })
-    }
-
-    pub async fn calculate_work_plan(&self, payload_json: &str) -> Result<Value, String> {
+    pub async fn calculate_work_plan(&self, payload_json: &str, date_iso: Option<&str>) -> Result<Value, String> {
         let payload: Value = serde_json::from_str(payload_json)
             .map_err(|_| "Некорректные данные для расчёта плана работы.".to_string())?;
         let items = payload
             .as_array()
             .ok_or_else(|| "Некорректные данные для расчёта плана работы.".to_string())?;
         let rows = self.read_rows("'Рейтинг'!A1:Z300").await?;
-        let today = moscow_report_date();
-        let use_yesterday = self.has_filled_rating_today(today);
-        let mut result = calculate_work_plan_from_rows(&rows, items, use_yesterday);
+        let today = parse_report_date_iso(date_iso).unwrap_or_else(moscow_report_date);
+        let mut result = calculate_work_plan_from_rows(&rows, items);
         if let Some(obj) = result.as_object_mut() {
             obj.insert("reportDateIso".to_string(), Value::String(today.format("%Y-%m-%d").to_string()));
             obj.insert("reportDate".to_string(), Value::String(today.format("%d.%m").to_string()));
@@ -3068,12 +3046,15 @@ fn format_hours_hm(total_secs: i64) -> String {
     format!("{}:{:02}", total_min / 60, total_min % 60)
 }
 
-fn calculate_work_plan_from_rows(
-    rows: &[Vec<String>],
-    items: &[Value],
-    use_yesterday_baseline: bool,
-) -> Value {
-    let entries = parse_smart_rating_rows(rows);
+fn calculate_work_plan_from_rows(rows: &[Vec<String>], items: &[Value]) -> Value {
+    let entries: Vec<_> = parse_smart_rating_rows(rows)
+        .into_iter()
+        .filter(|entry| {
+            let section = entry.section.trim().to_lowercase();
+            section.contains("администрац")
+                && (section.contains("старш") || section.contains("младш"))
+        })
+        .collect();
     let roster_count = entries.len();
     let mut by_row: HashMap<usize, usize> = HashMap::new();
     let mut by_steam: HashMap<String, usize> = HashMap::new();
@@ -3103,11 +3084,7 @@ fn calculate_work_plan_from_rows(
             continue;
         }
         matched_count += 1;
-        let base_col = if use_yesterday_baseline {
-            entry.slot.yesterday_col
-        } else {
-            entry.slot.today_col
-        };
+        let base_col = entry.slot.today_col;
 
         if let Some(points_row) = entry.slot.points_row {
             let base_raw = cell(rows, points_row - 1, base_col);
@@ -3139,7 +3116,7 @@ fn calculate_work_plan_from_rows(
         "pointsMatched": points_matched,
         "hoursMatched": hours_matched,
         "rosterCount": roster_count,
-        "baseline": if use_yesterday_baseline { "yesterday" } else { "today" },
+        "baseline": "today",
     })
 }
 
@@ -3610,7 +3587,7 @@ mod undo_tests {
     fn make_work_plan_test_rows() -> Vec<Vec<String>> {
         let row = |vals: &[&str]| vals.iter().map(|s| (*s).to_string()).collect::<Vec<String>>();
         vec![
-            row(&["", "Ранг", "Ник", "SteamID", "", "", "", "", "", "", "", "", "", "Вчера", "Сегодня"]),
+            row(&["", "Ранг", "Ник", "SteamID", "", "", "", "", "", "", "", "", "", "Вчера", "Сегодня *"]),
             row(&["Младшая администрация"]),
             row(&["", "2_lvl", "JuniorOne", "STEAM_0:0:101", "", "", "", "", "", "", "", "", "Б", "100", "120"]),
             row(&["", "", "", "", "", "", "", "", "", "", "", "", "Ч", "10:00:00", "12:30:00"]),
@@ -3619,6 +3596,9 @@ mod undo_tests {
             row(&["Старшая администрация"]),
             row(&["", "5_lvl", "SeniorOne", "STEAM_0:0:201", "", "", "", "", "", "", "", "", "Б", "500", "510"]),
             row(&["", "", "", "", "", "", "", "", "", "", "", "", "Ч", "100:00:00", "101:15:00"]),
+            row(&["Руководство"]),
+            row(&["", "owner", "Lead", "STEAM_0:0:301", "", "", "", "", "", "", "", "", "Б", "0", "0"]),
+            row(&["", "", "", "", "", "", "", "", "", "", "", "", "Ч", "0:00:00", "0:00:00"]),
         ]
     }
 
@@ -3646,8 +3626,9 @@ mod undo_tests {
             json!({"row": 5, "steamId": "STEAM_0:0:102", "totalPoints": 900, "hours": "20:00:00"}),
             // Senior included, negative delta clamped to 0.
             json!({"row": 8, "steamId": "STEAM_0:0:201", "totalPoints": 505, "hours": "102:45:00"}),
+            json!({"row": 11, "steamId": "STEAM_0:0:301", "totalPoints": 999, "hours": "50:00:00"}),
         ];
-        let res = calculate_work_plan_from_rows(&rows, &items, false);
+        let res = calculate_work_plan_from_rows(&rows, &items);
         assert_eq!(res["points"], 30);
         assert_eq!(res["hoursSec"], 3 * 3600);
         assert_eq!(res["hoursFormatted"], "3:00");
@@ -3659,16 +3640,16 @@ mod undo_tests {
     }
 
     #[test]
-    fn calculate_work_plan_after_fill_uses_yesterday() {
+    fn calculate_work_plan_after_fill_uses_today() {
         let rows = make_work_plan_test_rows();
         let items = vec![
             json!({"row": 3, "steamId": "STEAM_0:0:101", "totalPoints": 120, "hours": "12:30:00"}),
             json!({"row": 8, "steamId": "STEAM_0:0:201", "totalPoints": 510, "hours": "101:15:00"}),
         ];
-        let res = calculate_work_plan_from_rows(&rows, &items, true);
-        assert_eq!(res["points"], 30);
-        assert_eq!(res["hoursSec"], 3 * 3600 + 45 * 60);
-        assert_eq!(res["hoursFormatted"], "3:45");
-        assert_eq!(res["baseline"], "yesterday");
+        let res = calculate_work_plan_from_rows(&rows, &items);
+        assert_eq!(res["points"], 0);
+        assert_eq!(res["hoursSec"], 0);
+        assert_eq!(res["hoursFormatted"], "0:00");
+        assert_eq!(res["baseline"], "today");
     }
 }

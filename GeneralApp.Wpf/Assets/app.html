@@ -5708,6 +5708,7 @@
       if (automationRunning || copyInFlight || undoModalBusy) return;
       selectedReportDateIso = shiftIsoDate(selectedReportDateIso, deltaDays);
       reportDateManuallyAdjusted = true;
+      ensureWorkPlanDate(selectedReportDateIso);
       clearCopyFeedback();
       syncDayTopControls();
     }
@@ -6668,8 +6669,8 @@
       return { collectHours: hasHours, collectPoints: hasPoints };
     }
 
-    function parseGameInfo(text, people) {
-      const { collectHours, collectPoints } = getActiveRatingCollectionFlags();
+    function parseGameInfo(text, people, flags = getActiveRatingCollectionFlags()) {
+      const { collectHours, collectPoints } = flags;
       const results = new Map();
       const blockPattern = /(?:^|[\r\n])\s*(?:\[BAdmin\]\s*|\|\s*)?Информация о[^\r\n]*\((STEAM_[^)]+)\)([\s\S]*?)Привилегия:\s*([^\s\r\n]+)/gi;
       let match;
@@ -6759,8 +6760,10 @@
       document.getElementById('day-top').replaceChildren(fragment);
     }
 
-    async function collectGameResults(people, attempts = 60) {
-      const { collectHours, collectPoints } = getActiveRatingCollectionFlags();
+    async function collectGameResults(people, attempts = 60, forWorkPlan = false) {
+      const { collectHours, collectPoints } = forWorkPlan
+        ? { collectHours: true, collectPoints: true }
+        : getActiveRatingCollectionFlags();
       const useRust = typeof window.utool?.api?.parse_automation_results === 'function';
       const peopleJson = useRust ? JSON.stringify(people) : '';
       for (let attempt = 0; attempt < attempts; attempt += 1) {
@@ -6772,7 +6775,7 @@
           results = Array.isArray(parsed?.results) ? parsed.results : [];
         } else {
           const output = await window.utool.api.get_automation_output();
-          results = parseGameInfo(output?.text || '', people);
+          results = parseGameInfo(output?.text || '', people, { collectHours, collectPoints });
         }
         if (results.length >= people.length) return results;
         if (attempt === attempts - 1) return results;
@@ -7063,13 +7066,13 @@
 
         lastFilledResults = cachedGameResults.map((item) => ({ ...item }));
         renderDayTop(lastFilledResults);
+        await refreshDefaultReportDate(false);
         if (typeof window.utool?.api?.work_plan_calculate === 'function') {
           try {
-            const wpCalc = await window.utool.api.work_plan_calculate(JSON.stringify(cachedGameResults));
+            const wpCalc = await window.utool.api.work_plan_calculate(JSON.stringify(cachedGameResults), selectedReportDateIso);
             if (typeof applyWorkPlanSnapshot === 'function') applyWorkPlanSnapshot(wpCalc);
           } catch {}
         }
-        await refreshDefaultReportDate(false);
         activeStep = run.addStep('Топ дня и Discord ID', 'top');
         run.setLive('Готовлю топ дня…');
         try {
@@ -8930,16 +8933,16 @@
         }
         activeStep = run.addStep('Состав', 'roster');
         run.setLive('Загружаю состав…');
-        const localPeople = currentRatingPeople.filter((person) => String(person.steamId || '').trim());
-        let people = localPeople;
-        if (!people.length) {
-          const result = await window.utool.api.rating_read();
-          people = (Array.isArray(result?.people) ? result.people : []).filter((p) => String(p.steamId || '').trim());
-          if (!people.length) throw new Error('В таблице не найдено ни одного SteamID.');
-          activeStep.log(`Состав загружен: ${people.length} чел.`);
-        } else {
-          activeStep.log(`Использую состав: ${people.length} чел.`);
-        }
+        const result = await window.utool.api.rating_read();
+        const roster = Array.isArray(result?.people) ? result.people : [];
+        const people = roster.filter((person) => {
+          const section = String(person.section || '').trim().toLowerCase();
+          return String(person.steamId || '').trim()
+            && section.includes('администрац')
+            && (section.includes('старш') || section.includes('младш'));
+        });
+        if (!people.length) throw new Error('В таблице нет SteamID старшей и младшей администрации.');
+        activeStep.log(`Состав загружен: ${people.length} чел.`);
         activeStep.finish('done', `${people.length} чел.`);
         await checkAutomationControl();
 
@@ -8966,41 +8969,45 @@
         run.setLive('Разбираю ответы консоли…');
         activeStep.log('Команды отправлены. Разбираю ответы консоли…');
         document.getElementById('automation-state').textContent = 'Обработка';
-        let results = await collectGameResults(people);
-        if (!results.length) throw new Error('Консоль не вернула ни одного полного ответа ba info.');
-        let receivedIds = new Set(results.map((item) => String(item.steamId).toUpperCase()));
-        let missing = people.filter((p) => !receivedIds.has(String(p.steamId).toUpperCase()));
+        const bySteamId = new Map();
+        const steamKey = (person) => String(person.steamId || '').trim().toUpperCase();
+        const rememberReplies = (replies) => {
+          for (const reply of replies) bySteamId.set(steamKey(reply), reply);
+        };
+        rememberReplies(await collectGameResults(people, 60, true));
+        let missing = people.filter((person) => !bySteamId.has(steamKey(person)));
         if (missing.length) {
           run.setLive(`Повторный опрос (${missing.length})…`);
           activeStep.log(`Повторяю запрос для: ${missing.map((p) => p.nickname || p.steamId).join(', ')}`);
           for (const person of missing) {
             await checkAutomationControl();
-            await window.utool.api.send_command(`ba info ${person.steamId}`);
+            const sent = await window.utool.api.send_command(`ba info ${person.steamId}`);
+            if (!sent?.ok) {
+              activeStep.log(`${person.nickname || person.steamId}: ${sent?.message || 'команда не отправлена'}`, 'warn');
+            }
             await waitWithControl(650);
           }
-          results = await collectGameResults(people, 30);
-          receivedIds = new Set(results.map((item) => String(item.steamId).toUpperCase()));
-          missing = people.filter((p) => !receivedIds.has(String(p.steamId).toUpperCase()));
+          rememberReplies(await collectGameResults(missing, 30, true));
+          missing = people.filter((person) => !bySteamId.has(steamKey(person)));
         }
         if (missing.length) {
           activeStep.log(`Не ответили: ${missing.map((p) => p.nickname || p.steamId).join(', ')}`, 'warn');
         }
-        cachedGameResults = results.map((item) => ({ ...item }));
-        lastGameInfoAt = Date.now();
+        const results = [...bySteamId.values()];
+        if (!results.length) throw new Error('Консоль не вернула ни одного полного ответа ba info после повторного опроса.');
         activeStep.log(`Распознано ответов: ${results.length}/${people.length}`);
         activeStep.finish(missing.length ? 'warn' : 'done', `${results.length}/${people.length}`);
 
         await checkAutomationControl();
         activeStep = run.addStep('Расчёт плана', 'calc');
         run.setLive('Считаю баллы и часы…');
-        const calcRes = await window.utool.api.work_plan_calculate(JSON.stringify(results));
+        const calcRes = await window.utool.api.work_plan_calculate(JSON.stringify(results), selectedReportDateIso);
         applyWorkPlanSnapshot(calcRes);
         const ptsPct = calcWorkPlanPercent(workPlanState.pointsDone, workPlanState.pointsGoal);
         const hrsText = formatWorkPlanHours(workPlanState.hoursSec);
         const hrsPct = calcWorkPlanPercent((workPlanState.hoursSec || 0) / 60, workPlanState.hoursGoalMin);
         const hrsGoalDisp = formatHoursGoalDisplay(workPlanState.hoursGoalMin);
-        const baseLabel = calcRes?.baseline === 'yesterday' ? 'от «Вчера»' : 'от «Сегодня»';
-        activeStep.log(`Баллы: ${workPlanState.pointsDone} / ${workPlanState.pointsGoal} (${ptsPct}%), Часы: ${hrsText} / ${hrsGoalDisp} (${hrsPct}%), база ${baseLabel}.`);
+        activeStep.log(`Баллы: ${workPlanState.pointsDone} / ${workPlanState.pointsGoal} (${ptsPct}%), Часы: ${hrsText} / ${hrsGoalDisp} (${hrsPct}%), база «Сегодня *».`);
         activeStep.finish(missing.length ? 'warn' : 'done', `${workPlanState.pointsDone} б. · ${hrsText}`);
         run.finish(missing.length ? 'warn' : 'done', `${workPlanState.pointsDone} б. · ${hrsText}`);
         document.getElementById('automation-state').textContent = 'Завершено';

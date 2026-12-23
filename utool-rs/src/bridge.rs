@@ -742,10 +742,11 @@ fn parse_game_info_text(
         return Vec::new();
     }
 
-    let re_block = Regex::new(
-        r"(?is)(?:^|[\r\n])\s*(?:\[BAdmin\]\s*|\|\s*)?Информация о[^\r\n]*\((STEAM_[^)]+)\)([\s\S]*?)Привилегия:\s*([^\s\r\n]+)",
+    let re_header = Regex::new(
+        r"(?im)^[^\S\r\n]*(?:\[BAdmin\][^\S\r\n]*|\|[^\S\r\n]*)?Информация о[^\r\n]*\((STEAM_[^)\r\n]+)\)",
     )
     .unwrap();
+    let re_rank = Regex::new(r"(?i)Привилегия:\s*([^\s\r\n]+)").unwrap();
     let re_restart = Regex::new(
         r"(?im)^\s*(?:\[BAdmin\]\s*|\|\s*)?Баллов за жалобы\s*\(\s*за рестарт\s*\)\s*:\s*(\d+)",
     )
@@ -782,12 +783,16 @@ fn parse_game_info_text(
     let mut results: HashMap<String, ParsedRow> = HashMap::new();
     let mut order: Vec<String> = Vec::new();
 
-    for cap in re_block.captures_iter(text) {
-        let steam_id = cap[1].trim().to_string();
+    let mut headers = re_header.captures_iter(text).peekable();
+    while let Some(header) = headers.next() {
+        let block_end = headers.peek().map_or(text.len(), |next| next.get(0).unwrap().start());
+        let steam_id = header[1].trim().to_string();
         let key = steam_id.to_ascii_uppercase();
         let Some(person) = people_by_steam.get(&key) else { continue };
-        let body = &cap[2];
-        let rank = cap[3].trim().to_string();
+        let block = &text[header.get(0).unwrap().end()..block_end];
+        let Some(rank_fields) = re_rank.captures(block) else { continue };
+        let body = &block[..rank_fields.get(0).unwrap().start()];
+        let rank = rank_fields[1].trim().to_string();
 
         let restart_opt = if collect_points {
             re_restart.captures(body).and_then(|c| c[1].parse::<i64>().ok())
@@ -1681,6 +1686,21 @@ mod tests {
 
         let r_bad = search_feed_entries(&feed, "[unclosed", "console", false, false, true, 400);
         assert_eq!(r_bad["ok"], false);
+    }
+
+    #[test]
+    fn parse_game_info_does_not_assign_the_next_reply_to_a_truncated_block() {
+        let people = vec![
+            json!({"steamId": "STEAM_0:0:1"}),
+            json!({"steamId": "STEAM_0:0:2"}),
+        ];
+        let log = r#"Информация о First (STEAM_0:0:1)
+Информация о Second (STEAM_0:0:2)
+Отыграл ( всего ): 10:00:00
+Привилегия: 2_lvl"#;
+        let results = parse_game_info_text(log, &people, true, true);
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0]["steamId"], "STEAM_0:0:2");
     }
 
     #[test]

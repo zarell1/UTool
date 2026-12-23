@@ -573,7 +573,10 @@ async fn invoke_api_async(
                 "degraded": prepared.get("degraded").and_then(|v| v.as_bool()).unwrap_or(false),
             }))
         }
-        "work_plan_calculate" => svc.google.calculate_work_plan(&arg_str(args, 0)).await,
+        "work_plan_calculate" => {
+            let date_arg = arg_str(args, 1);
+            svc.google.calculate_work_plan(&arg_str(args, 0), Some(&date_arg)).await
+        }
         "copy_plain_text" => {
             let text = arg_str(args, 0);
             if text.trim().is_empty() {
